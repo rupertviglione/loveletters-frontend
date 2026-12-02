@@ -231,13 +231,13 @@ const Contact = () => {
           <div className="bg-accent overflow-hidden py-3 md:py-4">
             <div className="banner-scroll flex items-center">
               <span className="inline-block whitespace-nowrap font-courier font-black text-base md:text-2xl tracking-widest text-white uppercase">
-                WE LOVE LOVE LETTERS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;VER
+                LOVE LETTERS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;VER
                 COLECÇÃO&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;WE LOVE LOVE
                 LETTERS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;VER
                 COLECÇÃO&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
               </span>
               <span className="inline-block whitespace-nowrap font-courier font-black text-base md:text-2xl tracking-widest text-white uppercase">
-                WE LOVE LOVE LETTERS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;VER
+                LOVE LETTERS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;VER
                 COLECÇÃO&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;WE LOVE LOVE
                 LETTERS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;VER
                 COLECÇÃO&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
