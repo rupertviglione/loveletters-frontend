@@ -148,9 +148,9 @@ const Shop = () => {
                       className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                     />
                   </div>
-                  <p className="font-bold text-xs md:text-sm uppercase tracking-wider">
-                    {language === "pt" ? subcategory.pt : subcategory.en}
-                  </p>
+                <p className="font-bold text-xs md:text-sm tracking-wider">
+  {language === "pt" ? subcategory.pt : subcategory.en}
+</p>
                 </button>
               ))}
             </div>
