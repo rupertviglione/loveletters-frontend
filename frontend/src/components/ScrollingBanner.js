@@ -6,7 +6,7 @@ import './ScrollingBanner.css';
 const ScrollingBanner = () => {
   const { t } = useLanguage();
   
-  const text1 = t('WE LOVE LOVE LETTERS', 'WE LOVE LOVE LETTERS');
+  const text1 = t('LOVE LETTERS', 'LOVE LETTERS');
   const text2 = t('VER COLECÇÃO', 'VIEW COLLECTION');
   
   // More spacing and visual separator
