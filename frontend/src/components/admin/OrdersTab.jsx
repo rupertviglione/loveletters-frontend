@@ -9,6 +9,9 @@ import {
   MoreVertical,
   Send,
   RefreshCw,
+  FileText,
+  ExternalLink,
+  Download,
 } from "lucide-react";
 import {
   adminGetOrders,
@@ -43,18 +46,44 @@ const buildDrafts = (orders) =>
     return acc;
   }, {});
 
+const formatOptionKey = (key) => {
+  if (key === "size") return "Tamanho/Medida";
+  if (key === "color") return "Cor";
+  if (key === "custom_text") return "Personalização";
+  if (key === "notes") return "Observações";
+  return key;
+};
+
+const getBadgeInfo = (order) => {
+  if (order.payment_status === "paid" || order.status === "paid") {
+    return { label: "PAGO", className: "bg-green-100 text-green-700" };
+  }
+  if (order.status === "proof_submitted") {
+    return {
+      label: "COMPROVATIVO RECEBIDO",
+      className: "bg-blue-100 text-blue-700",
+    };
+  }
+  if (order.status === "awaiting_transfer_proof") {
+    return {
+      label: "AGUARDA COMPROVATIVO",
+      className: "bg-amber-100 text-amber-800",
+    };
+  }
+  return { label: "PENDENTE", className: "bg-yellow-100 text-yellow-700" };
+};
+
 const OrdersTab = ({ token, onCountsChange }) => {
-  const [view, setView] = useState("active"); // active | archived
+  const [view, setView] = useState("active");
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(false);
   const [drafts, setDrafts] = useState({});
   const [savingId, setSavingId] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [openMenuId, setOpenMenuId] = useState(null);
-  const [busyOp, setBusyOp] = useState(null); // `${orderId}:${op}`
+  const [busyOp, setBusyOp] = useState(null);
   const menuRef = useRef(null);
 
-  // Close kebab on outside click / Escape.
   useEffect(() => {
     if (!openMenuId) return undefined;
     const onDocClick = (e) => {
@@ -127,6 +156,7 @@ const OrdersTab = ({ token, onCountsChange }) => {
                 status: draft.status,
                 tracking_number: draft.tracking_number || "",
                 tracking_url: draft.tracking_url || "",
+                unread: false,
                 seen_by_admin: true,
                 read: true,
               }
@@ -186,7 +216,7 @@ const OrdersTab = ({ token, onCountsChange }) => {
       setOrders((prev) =>
         prev.map((o) =>
           getRecordId(o) === orderId
-            ? { ...o, seen_by_admin: true, read: true }
+            ? { ...o, unread: false, seen_by_admin: true, read: true }
             : o,
         ),
       );
@@ -227,6 +257,30 @@ const OrdersTab = ({ token, onCountsChange }) => {
       toast.error(formatApiError(err, "Erro ao re-executar fulfillment."));
     } finally {
       setBusyOp(null);
+    }
+  };
+
+  const handleDownloadProof = async (e, order) => {
+    e.stopPropagation();
+    const url = order.transfer_proof_url;
+    if (!url) return;
+    const filename =
+      order.transfer_proof_filename ||
+      `comprovativo-${order.order_number || "encomenda"}`;
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error("Download failed");
+      const blob = await response.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(blobUrl);
+    } catch {
+      window.open(url, "_blank", "noopener,noreferrer");
     }
   };
 
@@ -285,8 +339,10 @@ const OrdersTab = ({ token, onCountsChange }) => {
               order.shipping_address || order.shippingAddress || {};
             const shippingMethod =
               order.shipping_method || order.shippingMethod || {};
-            const paid =
-              order.payment_status === "paid" || order.status === "paid";
+            const customerPhone =
+              order.customer_phone || order.customer?.phone || "";
+            const badge = getBadgeInfo(order);
+            const isBankTransfer = order.payment_method === "bank_transfer";
 
             return (
               <div
@@ -296,7 +352,7 @@ const OrdersTab = ({ token, onCountsChange }) => {
               >
                 <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3 sm:gap-4 mb-2">
                   <div className="min-w-0">
-                    <h3 className="font-bold flex items-center gap-2">
+                    <h3 className="font-bold flex flex-wrap items-center gap-2">
                       <span className="truncate">
                         {order.order_number || orderId || "Encomenda"}
                       </span>
@@ -305,14 +361,19 @@ const OrdersTab = ({ token, onCountsChange }) => {
                           novo
                         </span>
                       )}
+                      {isBankTransfer && (
+                        <span className="text-[10px] uppercase tracking-wider bg-gray-800 text-white px-2 py-0.5 rounded shrink-0">
+                          Transferência Bancária
+                        </span>
+                      )}
                     </h3>
                     <p className="text-sm text-gray-600">
                       {order.customer_name || "Sem nome"} (
                       {order.customer_email || "Sem email"})
                     </p>
-                    {order.customer_phone && (
+                    {customerPhone && (
                       <p className="text-xs text-gray-500">
-                        Tel.: {order.customer_phone}
+                        Tel.: {customerPhone}
                       </p>
                     )}
                     {formatAddress(shippingAddress) && (
@@ -321,12 +382,15 @@ const OrdersTab = ({ token, onCountsChange }) => {
                       </p>
                     )}
                     {(shippingMethod.label ||
+                      typeof shippingMethod === "string" ||
                       order.shipping_country ||
                       shippingAddress.country) && (
                       <p className="text-xs text-gray-500">
                         Envio:{" "}
-                        {shippingMethod.label ||
-                          `País ${order.shipping_country || shippingAddress.country}`}
+                        {typeof shippingMethod === "string"
+                          ? shippingMethod
+                          : shippingMethod.label ||
+                            `País ${order.shipping_country || shippingAddress.country}`}
                         {shippingMethod.amount
                           ? ` · €${Number(shippingMethod.amount).toFixed(2)}`
                           : ""}
@@ -338,16 +402,45 @@ const OrdersTab = ({ token, onCountsChange }) => {
                       €{getOrderTotal(order).toFixed(2)}
                     </p>
                     <span
-                      className={`inline-block text-xs px-2 py-1 rounded ${
-                        paid
-                          ? "bg-green-100 text-green-700"
-                          : "bg-yellow-100 text-yellow-700"
-                      }`}
+                      className={`inline-block text-xs px-2 py-1 rounded font-medium ${badge.className}`}
                     >
-                      {paid ? "PAGO" : "PENDENTE"}
+                      {badge.label}
                     </span>
                   </div>
                 </div>
+
+                {/* Comprovativo de transferência bancária */}
+                {order.transfer_proof_url && (
+                  <div
+                    className="mt-3 p-3 bg-blue-50 border border-blue-200 rounded-md flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-center gap-2 text-xs text-blue-900 min-w-0">
+                      <FileText size={16} className="text-blue-600 shrink-0" />
+                      <span className="truncate">
+                        <strong>Comprovativo anexado:</strong>{" "}
+                        {order.transfer_proof_filename || "comprovativo"}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <a
+                        href={order.transfer_proof_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-3 py-1 bg-white border border-blue-300 text-blue-800 text-xs font-medium rounded hover:bg-blue-100 transition-colors"
+                      >
+                        Ver <ExternalLink size={12} />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={(e) => handleDownloadProof(e, order)}
+                        className="inline-flex items-center gap-1 px-3 py-1 bg-blue-600 text-white text-xs font-medium rounded hover:bg-blue-700 transition-colors"
+                      >
+                        Descarregar <Download size={12} />
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 <div className="mt-3 pt-3 border-t border-gray-200">
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
@@ -473,8 +566,10 @@ const OrdersTab = ({ token, onCountsChange }) => {
                       <Trash2 size={14} /> Apagar
                     </button>
 
-                    {/* Kebab menu — Reenviar confirmação / Re-executar fulfillment */}
-                    <div className="relative ml-auto" onClick={(e) => e.stopPropagation()}>
+                    <div
+                      className="relative ml-auto"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <button
                         type="button"
                         onClick={(e) => {
@@ -552,11 +647,12 @@ const OrdersTab = ({ token, onCountsChange }) => {
                           item.name ||
                           item.product_name ||
                           "Produto"}
-                        {item.selected_options
+                        {item.selected_options &&
+                        Object.values(item.selected_options).some(Boolean)
                           ? ` (${Object.entries(item.selected_options)
                               .filter(([, v]) => v)
-                              .map(([k, v]) => `${k}: ${v}`)
-                              .join(", ")})`
+                              .map(([k, v]) => `${formatOptionKey(k)}: ${v}`)
+                              .join(" · ")})`
                           : ""}{" "}
                         - €
                         {Number(
