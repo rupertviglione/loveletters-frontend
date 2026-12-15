@@ -63,6 +63,7 @@ const getDefaultColorsForCategory = (cat) => {
 };
 
 const ProductForm = ({ product, token, onSave, onCancel }) => {
+  const isEditing = Boolean(product?.id);
   const initialCategory = product?.category || "tshirts";
 
   const [formData, setFormData] = useState(() => ({
@@ -270,12 +271,12 @@ const ProductForm = ({ product, token, onSave, onCancel }) => {
 
     setSaving(true);
     try {
-      if (product) {
+      if (isEditing) {
         await adminUpdateProduct(token, product.id, payload);
       } else {
         await adminCreateProduct(token, payload);
       }
-      toast.success(product ? "Produto actualizado!" : "Produto criado!");
+      toast.success(isEditing ? "Produto actualizado!" : "Produto criado!");
       onSave();
     } catch (err) {
       toast.error(formatApiError(err, "Erro ao guardar produto"));
@@ -292,7 +293,7 @@ const ProductForm = ({ product, token, onSave, onCancel }) => {
       <div className="flex items-center justify-between border-b border-gray-200 pb-3">
         <div>
           <h3 className="text-lg font-bold tracking-tight">
-            {product ? "Editar produto" : "Novo produto"}
+            {isEditing ? "Editar produto" : "Novo produto"}
           </h3>
           <p className="text-xs text-gray-500">
             Preenche os dados em português e anexa as fotografias.
@@ -726,7 +727,7 @@ const ProductForm = ({ product, token, onSave, onCancel }) => {
           )}
           {saving
             ? "A guardar..."
-            : product
+            : isEditing
               ? "Guardar alterações"
               : "Criar produto"}
         </button>
