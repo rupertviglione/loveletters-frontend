@@ -78,7 +78,7 @@ const getShippingEstimate = (subtotal, countryCode) => {
 
 const Checkout = () => {
   const { t } = useLanguage();
-  const { items, getTotal, clearCart } = useCart();
+  const { items, getTotal } = useCart();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -130,10 +130,16 @@ const Checkout = () => {
     return () => window.removeEventListener("pageshow", onPageShow);
   }, []);
 
+  useEffect(() => {
+    if (items.length === 0 && !submittingRef.current) {
+      navigate("/cart");
+    }
+  }, [items.length, navigate]);
+
   if (items.length === 0) {
-    navigate("/cart");
     return null;
   }
+
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -190,7 +196,6 @@ const Checkout = () => {
         } catch {
           /* ignore storage errors */
         }
-        clearCart();
         navigate(
           `/success?order_id=${encodeURIComponent(res.order_id)}&token=${encodeURIComponent(res.proof_token)}`,
           { state: { bankTransferData: res } },
