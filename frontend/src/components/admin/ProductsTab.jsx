@@ -1,9 +1,42 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { toast } from "react-hot-toast";
-import { Plus, Edit, Trash2 } from "lucide-react";
+import {
+  Plus,
+  Edit,
+  Trash2,
+  Copy,
+  Search,
+  X,
+  Sparkles,
+  EyeOff,
+  Image as ImageIcon,
+} from "lucide-react";
 import { getProducts, adminDeleteProduct } from "@/services/api";
 import ProductForm from "./ProductForm";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import { COLLECTION_SUBCATEGORIES } from "./constants";
+
+const CATEGORY_TABS = [
+  { id: "all", label: "Todos" },
+  { id: "tshirts", label: "T-shirts" },
+  { id: "camisas", label: "Camisas" },
+  { id: "totebags", label: "Tote Bags" },
+  { id: "posters", label: "Posters e Postais" },
+  { id: "complementos", label: "Complementos" },
+  { id: "bundles", label: "Conjuntos" },
+  { id: "edicao-especial", label: "Edição Especial" },
+  { id: "rascunhos", label: "Rascunhos" },
+];
+
+const CATEGORY_LABELS = CATEGORY_TABS.reduce((acc, item) => {
+  acc[item.id] = item.label;
+  return acc;
+}, {});
+
+const SUBCATEGORY_LABELS = COLLECTION_SUBCATEGORIES.reduce((acc, item) => {
+  acc[item.id] = item.label;
+  return acc;
+}, {});
 
 const ProductsTab = ({ token }) => {
   const [products, setProducts] = useState([]);
@@ -11,6 +44,11 @@ const ProductsTab = ({ token }) => {
   const [showProductForm, setShowProductForm] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
+
+  const [selectedCategory, setSelectedCategory] = useState("all");
+  const [selectedCollection, setSelectedCollection] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState("recent"); // recent | title | price_asc | price_desc
 
   const fetchProducts = useCallback(async () => {
     setLoading(true);
@@ -27,6 +65,58 @@ const ProductsTab = ({ token }) => {
   useEffect(() => {
     fetchProducts();
   }, [fetchProducts]);
+
+  const countsByCategory = useMemo(() => {
+    const counts = { all: products.length };
+    for (const p of products) {
+      const cat = p.category || "outros";
+      counts[cat] = (counts[cat] || 0) + 1;
+    }
+    return counts;
+  }, [products]);
+
+  const filteredProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+
+    const filtered = products.filter((product) => {
+      if (selectedCategory !== "all" && product.category !== selectedCategory) {
+        return false;
+      }
+      if (
+        selectedCollection !== "all" &&
+        product.subcategory !== selectedCollection
+      ) {
+        return false;
+      }
+      if (q) {
+        const haystack = `${product.title_pt || ""} ${product.description_pt || ""}`.toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const sorted = [...filtered];
+    if (sortBy === "title") {
+      sorted.sort((a, b) =>
+        (a.title_pt || "").localeCompare(b.title_pt || "", "pt"),
+      );
+    } else if (sortBy === "price_asc") {
+      sorted.sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
+    } else if (sortBy === "price_desc") {
+      sorted.sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
+    }
+    return sorted;
+  }, [products, selectedCategory, selectedCollection, searchQuery, sortBy]);
+
+  const handleDuplicate = (product) => {
+    const { id, created_at, updated_at, ...rest } = product;
+    setEditingProduct({
+      ...rest,
+      id: null,
+      title_pt: `${product.title_pt || "Produto"} (Cópia)`,
+    });
+    setShowProductForm(true);
+  };
 
   const confirmDelete = async () => {
     const id = pendingDelete?.id;
@@ -50,23 +140,36 @@ const ProductsTab = ({ token }) => {
     );
   }
 
+  const showCollectionFilter = ["all", "tshirts", "totebags"].includes(
+    selectedCategory,
+  );
+
   return (
     <div>
+      {/* Cabeçalho */}
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-6">
-        <h2 className="text-xl font-syne font-bold">
-          Produtos ({products.length})
-        </h2>
-        <button
-          onClick={() => {
-            setEditingProduct(null);
-            setShowProductForm(true);
-          }}
-          className="inline-flex items-center justify-center gap-2 bg-accent text-white px-4 py-2 rounded-md hover:bg-red-700 transition-colors"
-          data-testid="add-product-button"
-        >
-          <Plus size={20} />
-          <span>ADICIONAR PRODUTO</span>
-        </button>
+        <div>
+          <h2 className="text-xl font-syne font-bold">
+            Produtos ({products.length})
+          </h2>
+          <p className="text-xs text-gray-500">
+            Gere o catálogo, colecções, fotografias e peças personalizáveis.
+          </p>
+        </div>
+
+        {!showProductForm && (
+          <button
+            onClick={() => {
+              setEditingProduct(null);
+              setShowProductForm(true);
+            }}
+            className="inline-flex items-center justify-center gap-2 bg-accent text-white text-sm font-semibold px-4 py-2.5 rounded-md hover:bg-red-700 transition-colors"
+            data-testid="add-product-button"
+          >
+            <Plus size={18} />
+            <span>Adicionar produto</span>
+          </button>
+        )}
       </div>
 
       {showProductForm ? (
@@ -84,58 +187,249 @@ const ProductsTab = ({ token }) => {
           }}
         />
       ) : (
-        <div className="grid gap-4">
-          {products.map((product) => (
-            <div
-              key={product.id}
-              className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 border border-gray-200 rounded-lg hover:shadow-md transition-shadow"
-            >
-              {product.images && product.images[0] && (
-                <img
-                  src={product.images[0]}
-                  alt={product.title_pt}
-                  className="w-20 h-20 object-cover rounded shrink-0"
-                />
-              )}
-              <div className="flex-1 min-w-0">
-                <h3 className="font-bold truncate">{product.title_pt}</h3>
-                <p className="text-sm text-gray-600">
-                  {product.category}
-                  {product.subcategory ? ` · ${product.subcategory}` : ""}
-                </p>
-                <p className="text-accent font-bold mt-1">
-                  €{Number(product.price || 0).toFixed(2)}
-                </p>
-              </div>
-              <div className="flex gap-2 self-start sm:self-center">
+        <>
+          {/* Separadores por Categoria */}
+          <div className="flex flex-wrap gap-1.5 mb-4 pb-3 border-b border-gray-200">
+            {CATEGORY_TABS.map((tab) => {
+              const count = countsByCategory[tab.id] || 0;
+              const active = selectedCategory === tab.id;
+              return (
                 <button
+                  key={tab.id}
+                  type="button"
                   onClick={() => {
-                    setEditingProduct(product);
-                    setShowProductForm(true);
+                    setSelectedCategory(tab.id);
+                    if (!["all", "tshirts", "totebags"].includes(tab.id)) {
+                      setSelectedCollection("all");
+                    }
                   }}
-                  className="p-2 text-blue-600 hover:bg-blue-50 rounded-md transition-colors"
-                  title="Editar"
-                  aria-label="Editar produto"
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                    active
+                      ? "bg-accent text-white"
+                      : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                  }`}
                 >
-                  <Edit size={20} />
+                  <span>{tab.label}</span>
+                  <span
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                      active
+                        ? "bg-white/20 text-white"
+                        : "bg-white text-gray-600"
+                    }`}
+                  >
+                    {count}
+                  </span>
                 </button>
+              );
+            })}
+          </div>
+
+          {/* Barra de Pesquisa, Colecção e Ordenação */}
+          <div className="flex flex-col sm:flex-row gap-3 mb-5">
+            <div className="relative flex-1">
+              <Search
+                size={15}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Pesquisar produto por nome ou descrição..."
+                className="w-full pl-9 pr-8 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-accent"
+              />
+              {searchQuery && (
                 <button
-                  onClick={() =>
-                    setPendingDelete({ id: product.id, name: product.title_pt })
-                  }
-                  className="p-2 text-red-600 hover:bg-red-50 rounded-md transition-colors"
-                  title="Eliminar"
-                  aria-label="Eliminar produto"
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  aria-label="Limpar pesquisa"
                 >
-                  <Trash2 size={20} />
+                  <X size={14} />
                 </button>
-              </div>
+              )}
             </div>
-          ))}
-          {products.length === 0 && (
-            <p className="text-gray-500 italic">Sem produtos para mostrar.</p>
-          )}
-        </div>
+
+            {showCollectionFilter && (
+              <select
+                value={selectedCollection}
+                onChange={(e) => setSelectedCollection(e.target.value)}
+                className="px-3 py-2 text-sm border border-gray-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-accent"
+              >
+                <option value="all">Todas as colecções</option>
+                {COLLECTION_SUBCATEGORIES.map((sub) => (
+                  <option key={sub.id} value={sub.id}>
+                    {sub.label}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="px-3 py-2 text-sm border border-gray-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-accent"
+            >
+              <option value="recent">Mais recentes</option>
+              <option value="title">Nome (A–Z)</option>
+              <option value="price_asc">Preço: menor → maior</option>
+              <option value="price_desc">Preço: maior → menor</option>
+            </select>
+          </div>
+
+          {/* Lista de Produtos */}
+          <div className="grid gap-3">
+            {filteredProducts.map((product) => {
+              const isDraft = product.category === "rascunhos";
+              const isCustom = Boolean(product.is_customizable);
+              const photoCount = Array.isArray(product.images)
+                ? product.images.length
+                : 0;
+
+              return (
+                <div
+                  key={product.id}
+                  className={`flex flex-col sm:flex-row sm:items-center gap-4 p-4 border rounded-lg transition-shadow hover:shadow-md ${
+                    isDraft
+                      ? "bg-gray-50/80 border-gray-200 opacity-85"
+                      : "bg-white border-gray-200"
+                  }`}
+                >
+                  {/* Miniatura */}
+                  <div className="relative w-20 h-20 rounded-md overflow-hidden bg-gray-100 border border-gray-200 shrink-0 flex items-center justify-center">
+                    {photoCount > 0 ? (
+                      <img
+                        src={product.images[0]}
+                        alt={product.title_pt}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <ImageIcon size={24} className="text-gray-300" />
+                    )}
+                    {photoCount > 1 && (
+                      <span className="absolute bottom-1 right-1 bg-black/75 text-white text-[10px] font-mono px-1.5 py-0.5 rounded">
+                        +{photoCount - 1}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Detalhes */}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
+                      <h3 className="font-bold text-base truncate">
+                        {product.title_pt}
+                      </h3>
+
+                      {isDraft && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-gray-200 text-gray-700">
+                          <EyeOff size={11} /> Oculto na loja
+                        </span>
+                      )}
+
+                      {isCustom && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-red-100 text-accent">
+                          <Sparkles size={11} /> Personalizar (máx.{" "}
+                          {product.max_chars || 120} car.)
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-gray-600 mb-1.5">
+                      <span className="px-2 py-0.5 bg-gray-100 rounded font-medium">
+                        {CATEGORY_LABELS[product.category] || product.category}
+                      </span>
+                      {product.subcategory && (
+                        <span className="px-2 py-0.5 bg-amber-50 text-amber-900 border border-amber-200 rounded font-medium">
+                          {SUBCATEGORY_LABELS[product.subcategory] ||
+                            product.subcategory}
+                        </span>
+                      )}
+                      {product.variants?.sizes?.length > 0 && (
+                        <span className="text-gray-400">
+                          · {product.variants.sizes.length} tamanhos/medidas
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {product.original_price && (
+                        <span className="text-xs line-through text-gray-400 font-mono">
+                          €{Number(product.original_price).toFixed(2)}
+                        </span>
+                      )}
+                      <span className="text-accent font-bold font-mono">
+                        €{Number(product.price || 0).toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Acções */}
+                  <div className="flex items-center gap-1.5 self-start sm:self-center shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleDuplicate(product)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors"
+                      title="Duplicar produto"
+                    >
+                      <Copy size={14} />
+                      <span className="hidden md:inline">Duplicar</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingProduct(product);
+                        setShowProductForm(true);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition-colors"
+                      title="Editar produto"
+                      aria-label="Editar produto"
+                    >
+                      <Edit size={14} />
+                      <span className="hidden md:inline">Editar</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPendingDelete({
+                          id: product.id,
+                          name: product.title_pt,
+                        })
+                      }
+                      className="p-1.5 text-red-600 hover:bg-red-50 rounded-md transition-colors"
+                      title="Eliminar produto"
+                      aria-label="Eliminar produto"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+
+            {filteredProducts.length === 0 && (
+              <div className="text-center py-12 border border-dashed border-gray-300 rounded-lg">
+                <p className="text-gray-500 italic mb-2">
+                  Nenhum produto encontrado com estes filtros.
+                </p>
+                {(selectedCategory !== "all" ||
+                  selectedCollection !== "all" ||
+                  searchQuery) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory("all");
+                      setSelectedCollection("all");
+                      setSearchQuery("");
+                    }}
+                    className="text-xs font-semibold text-accent underline"
+                  >
+                    Limpar filtros
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </>
       )}
 
       <ConfirmDialog
