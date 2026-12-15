@@ -96,34 +96,27 @@ const Home = () => {
         </div>
       </section>
 
-      {/* Editorial Phrases Section */}
-      <section className="py-20 md:py-32 px-4 md:px-8 lg:px-16 bg-secondary/20 border-t border-border">
-        <div className="max-w-[900px] mx-auto text-center space-y-12">
-          <h2 className="font-syne text-3xl md:text-5xl lg:text-6xl font-bold uppercase tracking-tight leading-tight">
-            THIS IS A <span className="text-accent">LOVE<br/>POEM.</span>
-          </h2>
-
-          <div className="pt-6 border-t border-border/60 max-w-xl mx-auto space-y-3">
-            <p className="font-courier font-bold text-xl md:text-2xl uppercase tracking-wider">
-              Better Together
-            </p>
-            <p className="font-serif text-lg md:text-xl italic text-foreground/80">
+      {/* We care + Editorial Section */}
+      <section className="py-20 md:py-28 px-4 md:px-8 lg:px-16 bg-secondary/20 border-t border-border">
+        <div className="max-w-[900px] mx-auto space-y-16">
+          <div className="border border-border p-6 md:p-10 bg-background/80 space-y-4 text-left">
+            <h2 className="font-courier font-bold text-xl md:text-2xl uppercase tracking-wider text-accent">
+              We care
+            </h2>
+            <p className="font-serif text-base md:text-lg leading-relaxed text-foreground/90">
               {t(
-                'Porque há coisas que fazem mais sentido juntas.',
-                'Because some things make more sense together.'
+                'Na Love Letters estamos comprometidos com a utilização de têxteis biológicos produzidos com fibras naturais, fibras provenientes de materiais renováveis ou reciclados. Produzimos quantidades reduzidas das nossas peças, com o objectivo de minimizar o desperdício e, naturalmente, na selecção dos nossos parceiros, procuramos o total alinhamento com estes princípios.',
+                'At Love Letters we are committed to using organic textiles produced with natural fibres, and fibres derived from renewable or recycled materials. We produce small quantities of our pieces in order to minimise waste and, naturally, when selecting our partners, we seek complete alignment with these principles.'
               )}
             </p>
-            <div className="pt-2">
-              <Link
-                to="/shop"
-                className="inline-block font-mono text-xs uppercase tracking-widest text-accent underline hover:opacity-80 transition-opacity"
-              >
-                {t('Descobrir conjuntos →', 'Explore bundles →')}
-              </Link>
-            </div>
           </div>
+
+          <h2 className="font-syne text-3xl md:text-5xl lg:text-6xl font-bold uppercase tracking-tight leading-tight text-center">
+            THIS IS A <span className="text-accent">LOVE<br/>POEM.</span>
+          </h2>
         </div>
       </section>
+
 
       {/* Banner */}
       <div className="mt-10 md:mt-16 mb-10 md:mb-16">
