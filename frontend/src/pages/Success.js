@@ -138,6 +138,7 @@ const Success = () => {
           setOrder(fallback);
           setBankInfo(fallback.bank_transfer || null);
           setStatus("success");
+          if (!clearedRef.current) { clearCart(); clearedRef.current = true; }
         } else {
           setStatus("error");
         }

@@ -83,7 +83,7 @@ const Checkout = () => {
   const freeThreshold = Number(config?.free_shipping_threshold ?? FREE_SHIPPING_THRESHOLD);
   const ptShipping = Number(config?.portugal_shipping_cost ?? PORTUGAL_SHIPPING_COST);
   const euShipping = Number(config?.europe_shipping_cost ?? EUROPE_SHIPPING_COST);
-  const { items, getTotal, clearCart } = useCart();
+  const { items, getTotal } = useCart();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -132,6 +132,8 @@ const shippingEstimate = useMemo(() => {
   const totalWithShipping = subtotal + shippingCost;
   const isCheckoutBlocked = !shippingEstimate.supported;
 
+const redirectingRef = useRef(false);
+
   useEffect(() => {
     const reset = () => {
       submittingRef.current = false;
@@ -145,11 +147,16 @@ const shippingEstimate = useMemo(() => {
     return () => window.removeEventListener("pageshow", onPageShow);
   }, []);
 
+  useEffect(() => {
+    if (items.length === 0 && !redirectingRef.current) {
+      navigate("/cart");
+    }
+  }, [items.length, navigate]);
+
   if (items.length === 0) {
-    navigate("/cart");
     return null;
   }
-
+  
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -195,7 +202,7 @@ const shippingEstimate = useMemo(() => {
         },
       };
 
-      if (paymentMethod === "bank_transfer") {
+     if (paymentMethod === "bank_transfer") {
         const res = await createBankTransferOrder(commonPayload);
         try {
           sessionStorage.setItem(
@@ -205,7 +212,7 @@ const shippingEstimate = useMemo(() => {
         } catch {
           /* ignore storage errors */
         }
-        clearCart();
+        redirectingRef.current = true;
         navigate(
           `/success?order_id=${encodeURIComponent(res.order_id)}&token=${encodeURIComponent(res.proof_token)}`,
           { state: { bankTransferData: res } },
