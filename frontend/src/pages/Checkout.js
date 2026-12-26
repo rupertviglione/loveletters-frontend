@@ -10,6 +10,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useCart } from "@/contexts/CartContext";
 import { motion } from "framer-motion";
 import { Loader, CreditCard, Landmark } from "lucide-react";
+import { useSiteConfig } from "@/contexts/SiteConfigContext";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 const CONTACT_EMAIL = "hello@weloveloveletters.com";
@@ -78,7 +79,11 @@ const getShippingEstimate = (subtotal, countryCode) => {
 
 const Checkout = () => {
   const { t } = useLanguage();
-  const { items, getTotal } = useCart();
+  const { config } = useSiteConfig();
+  const freeThreshold = Number(config?.free_shipping_threshold ?? FREE_SHIPPING_THRESHOLD);
+  const ptShipping = Number(config?.portugal_shipping_cost ?? PORTUGAL_SHIPPING_COST);
+  const euShipping = Number(config?.europe_shipping_cost ?? EUROPE_SHIPPING_COST);
+  const { items, getTotal, clearCart } = useCart();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -109,10 +114,20 @@ const Checkout = () => {
         : SHIPPING_COUNTRIES[0]),
     [formData.shipping_country, t],
   );
-  const shippingEstimate = useMemo(
-    () => getShippingEstimate(subtotal, formData.shipping_country),
-    [subtotal, formData.shipping_country],
-  );
+const shippingEstimate = useMemo(() => {
+    if (formData.shipping_country === OUTSIDE_EUROPE_CODE) {
+      return { supported: false, cost: 0 };
+    }
+    if (subtotal >= freeThreshold) {
+      return { supported: true, cost: 0 };
+    }
+    return {
+      supported: true,
+      cost: formData.shipping_country === "PT" ? ptShipping : euShipping,
+    };
+  }, [subtotal, formData.shipping_country, freeThreshold, ptShipping, euShipping]
+);
+
   const shippingCost = shippingEstimate.cost;
   const totalWithShipping = subtotal + shippingCost;
   const isCheckoutBlocked = !shippingEstimate.supported;
@@ -130,16 +145,10 @@ const Checkout = () => {
     return () => window.removeEventListener("pageshow", onPageShow);
   }, []);
 
-  useEffect(() => {
-    if (items.length === 0 && !submittingRef.current) {
-      navigate("/cart");
-    }
-  }, [items.length, navigate]);
-
   if (items.length === 0) {
+    navigate("/cart");
     return null;
   }
-
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -196,6 +205,7 @@ const Checkout = () => {
         } catch {
           /* ignore storage errors */
         }
+        clearCart();
         navigate(
           `/success?order_id=${encodeURIComponent(res.order_id)}&token=${encodeURIComponent(res.proof_token)}`,
           { state: { bankTransferData: res } },

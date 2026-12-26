@@ -1,14 +1,12 @@
 import React, { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTheme } from '@/contexts/ThemeContext';
-import { useLanguage } from '@/contexts/LanguageContext';
 import { useCart } from '@/contexts/CartContext';
 import { ShoppingCart, Moon, Sun } from 'lucide-react';
 import { isFreeShippingBannerVisible } from '@/components/FreeShippingBanner';
 
 const Header = () => {
   const { theme, toggleTheme } = useTheme();
-  const { language, toggleLanguage, t } = useLanguage();
   const { getItemCount } = useCart();
   const location = useLocation();
 
@@ -31,7 +29,6 @@ const Header = () => {
           className="hover:opacity-70 transition-opacity flex items-center flex-shrink-0"
           data-testid="logo-link"
         >
-          {/* Mobile: smaller logo, Desktop: normal size */}
           <img 
             src="/logo-v2.svg" 
             alt="Love Letters" 
@@ -47,7 +44,7 @@ const Header = () => {
             }`}
             data-testid="nav-sobre"
           >
-            {t('Sobre', 'About')}
+            Sobre
           </Link>
           <Link
             to="/shop"
@@ -56,7 +53,7 @@ const Header = () => {
             }`}
             data-testid="nav-shop"
           >
-            {t('Loja', 'Shop')}
+            Loja
           </Link>
           <Link
             to="/contact"
@@ -65,7 +62,7 @@ const Header = () => {
             }`}
             data-testid="nav-contact"
           >
-            {t('Contacto', 'Contact')}
+            Contacto
           </Link>
         </nav>
 
@@ -73,18 +70,10 @@ const Header = () => {
           <button
             onClick={toggleTheme}
             className="p-1.5 md:p-2 hover:text-accent transition-all duration-300"
-            aria-label={t('Alternar tema', 'Toggle theme')}
+            aria-label="Alternar tema"
             data-testid="theme-toggle"
           >
             {theme === 'light' ? <Moon size={16} className="md:w-[18px] md:h-[18px]" /> : <Sun size={16} className="md:w-[18px] md:h-[18px]" />}
-          </button>
-
-          <button
-            onClick={toggleLanguage}
-            className="font-mono font-bold text-[10px] md:text-xs uppercase tracking-wider md:tracking-widest hover:text-accent transition-all duration-300"
-            data-testid="language-toggle"
-          >
-            {language.toUpperCase()}
           </button>
 
           <Link
@@ -105,7 +94,7 @@ const Header = () => {
         </div>
       </div>
 
-      {/* Mobile navigation - compact and centered */}
+      {/* Mobile navigation */}
       <nav className="md:hidden border-t border-border/30 flex justify-center gap-6 bg-background/40 py-1.5 px-2">
         <Link
           to="/"
@@ -113,7 +102,7 @@ const Header = () => {
             isActive('/') ? 'text-accent' : 'hover:text-accent'
           }`}
         >
-          {t('Sobre', 'About')}
+          Sobre
         </Link>
         <Link
           to="/shop"
@@ -121,7 +110,7 @@ const Header = () => {
             isActive('/shop') ? 'text-accent' : 'hover:text-accent'
           }`}
         >
-          {t('Loja', 'Shop')}
+          Loja
         </Link>
         <Link
           to="/contact"
@@ -129,7 +118,7 @@ const Header = () => {
             isActive('/contact') ? 'text-accent' : 'hover:text-accent'
           }`}
         >
-          {t('Contacto', 'Contact')}
+          Contacto
         </Link>
       </nav>
     </header>

@@ -8,10 +8,15 @@ import {
   Search,
   X,
   Sparkles,
+  Eye,
   EyeOff,
   Image as ImageIcon,
 } from "lucide-react";
-import { getProducts, adminDeleteProduct } from "@/services/api";
+import {
+  adminGetProducts,
+  adminUpdateProduct,
+  adminDeleteProduct,
+} from "@/services/api";
 import ProductForm from "./ProductForm";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { COLLECTION_SUBCATEGORIES } from "./constants";
@@ -38,29 +43,43 @@ const SUBCATEGORY_LABELS = COLLECTION_SUBCATEGORIES.reduce((acc, item) => {
   return acc;
 }, {});
 
+const formatPriceLabel = (product) => {
+  const vals = Object.values(product?.size_prices || {})
+    .map(Number)
+    .filter((n) => Number.isFinite(n) && n > 0);
+  if (vals.length > 1) {
+    const min = Math.min(...vals);
+    const max = Math.max(...vals);
+    if (min !== max) return `€${min.toFixed(2)} – €${max.toFixed(2)}`;
+  }
+  return `€${Number(product?.price || 0).toFixed(2)}`;
+};
+
 const ProductsTab = ({ token }) => {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [busyId, setBusyId] = useState(null);
   const [showProductForm, setShowProductForm] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
 
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [selectedCollection, setSelectedCollection] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all"); // all | visible | hidden | out_of_stock
   const [searchQuery, setSearchQuery] = useState("");
-  const [sortBy, setSortBy] = useState("recent"); // recent | title | price_asc | price_desc
+  const [sortBy, setSortBy] = useState("order"); // order | recent | title | price_asc | price_desc
 
   const fetchProducts = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await getProducts();
+      const data = await adminGetProducts(token);
       setProducts(Array.isArray(data) ? data : []);
     } catch (err) {
       toast.error("Erro a carregar produtos");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [token]);
 
   useEffect(() => {
     fetchProducts();
@@ -88,6 +107,12 @@ const ProductsTab = ({ token }) => {
       ) {
         return false;
       }
+      const isHidden = Boolean(product.hidden) || product.category === "rascunhos";
+      const isOut = product.in_stock === false;
+      if (statusFilter === "visible" && isHidden) return false;
+      if (statusFilter === "hidden" && !isHidden) return false;
+      if (statusFilter === "out_of_stock" && !isOut) return false;
+
       if (q) {
         const haystack = `${product.title_pt || ""} ${product.description_pt || ""}`.toLowerCase();
         if (!haystack.includes(q)) return false;
@@ -96,7 +121,14 @@ const ProductsTab = ({ token }) => {
     });
 
     const sorted = [...filtered];
-    if (sortBy === "title") {
+    if (sortBy === "order") {
+      sorted.sort((a, b) => {
+        const oa = Number(a.sort_order ?? 1000);
+        const ob = Number(b.sort_order ?? 1000);
+        if (oa !== ob) return oa - ob;
+        return (a.title_pt || "").localeCompare(b.title_pt || "", "pt");
+      });
+    } else if (sortBy === "title") {
       sorted.sort((a, b) =>
         (a.title_pt || "").localeCompare(b.title_pt || "", "pt"),
       );
@@ -106,7 +138,40 @@ const ProductsTab = ({ token }) => {
       sorted.sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
     }
     return sorted;
-  }, [products, selectedCategory, selectedCollection, searchQuery, sortBy]);
+  }, [products, selectedCategory, selectedCollection, statusFilter, searchQuery, sortBy]);
+
+  const handleQuickToggle = async (product, field) => {
+    setBusyId(product.id);
+    const nextValue =
+      field === "hidden" ? !Boolean(product.hidden) : !(product.in_stock !== false);
+    const payload = {
+      ...product,
+      title_pt: product.title_pt || product.title_en || "Produto",
+      title_en: product.title_en || product.title_pt || "Produto",
+      description_pt: product.description_pt || product.description_en || "",
+      description_en: product.description_en || product.description_pt || "",
+      [field]: nextValue,
+    };
+    try {
+      await adminUpdateProduct(token, product.id, payload);
+      setProducts((prev) =>
+        prev.map((p) => (p.id === product.id ? { ...p, [field]: nextValue } : p)),
+      );
+      toast.success(
+        field === "hidden"
+          ? nextValue
+            ? "Produto ocultado na loja."
+            : "Produto visível na loja."
+          : nextValue
+            ? "Marcado como disponível."
+            : "Marcado como esgotado.",
+      );
+    } catch {
+      toast.error("Erro ao actualizar estado do produto.");
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const handleDuplicate = (product) => {
     const { id, created_at, updated_at, ...rest } = product;
@@ -153,7 +218,7 @@ const ProductsTab = ({ token }) => {
             Produtos ({products.length})
           </h2>
           <p className="text-xs text-gray-500">
-            Gere o catálogo, colecções, fotografias e peças personalizáveis.
+            Gere o catálogo, tamanhos, preços por medida, conjuntos e disponibilidade.
           </p>
         </div>
 
@@ -211,7 +276,7 @@ const ProductsTab = ({ token }) => {
                 >
                   <span>{tab.label}</span>
                   <span
-                    className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                    className={`px-1.5 rounded-full text-[10px] ${
                       active
                         ? "bg-white/20 text-white"
                         : "bg-white text-gray-600"
@@ -224,9 +289,9 @@ const ProductsTab = ({ token }) => {
             })}
           </div>
 
-          {/* Barra de Pesquisa, Colecção e Ordenação */}
-          <div className="flex flex-col sm:flex-row gap-3 mb-5">
-            <div className="relative flex-1">
+          {/* Barra de Pesquisa, Filtros e Ordenação */}
+          <div className="flex flex-col sm:flex-row flex-wrap gap-3 mb-5">
+            <div className="relative flex-1 min-w-[220px]">
               <Search
                 size={15}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
@@ -235,7 +300,7 @@ const ProductsTab = ({ token }) => {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Pesquisar produto por nome ou descrição..."
+                placeholder="Pesquisar produto..."
                 className="w-full pl-9 pr-8 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-accent"
               />
               {searchQuery && (
@@ -266,10 +331,22 @@ const ProductsTab = ({ token }) => {
             )}
 
             <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-3 py-2 text-sm border border-gray-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-accent"
+            >
+              <option value="all">Todos os estados</option>
+              <option value="visible">Visíveis na loja</option>
+              <option value="hidden">Ocultos / Rascunhos</option>
+              <option value="out_of_stock">Esgotados</option>
+            </select>
+
+            <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
               className="px-3 py-2 text-sm border border-gray-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-accent"
             >
+              <option value="order">Ordem da loja</option>
               <option value="recent">Mais recentes</option>
               <option value="title">Nome (A–Z)</option>
               <option value="price_asc">Preço: menor → maior</option>
@@ -280,18 +357,21 @@ const ProductsTab = ({ token }) => {
           {/* Lista de Produtos */}
           <div className="grid gap-3">
             {filteredProducts.map((product) => {
-              const isDraft = product.category === "rascunhos";
+              const isHidden =
+                Boolean(product.hidden) || product.category === "rascunhos";
+              const isOut = product.in_stock === false;
               const isCustom = Boolean(product.is_customizable);
               const photoCount = Array.isArray(product.images)
                 ? product.images.length
                 : 0;
+              const isBusy = busyId === product.id;
 
               return (
                 <div
                   key={product.id}
                   className={`flex flex-col sm:flex-row sm:items-center gap-4 p-4 border rounded-lg transition-shadow hover:shadow-md ${
-                    isDraft
-                      ? "bg-gray-50/80 border-gray-200 opacity-85"
+                    isHidden
+                      ? "bg-gray-50/80 border-gray-200 opacity-80"
                       : "bg-white border-gray-200"
                   }`}
                 >
@@ -301,7 +381,7 @@ const ProductsTab = ({ token }) => {
                       <img
                         src={product.images[0]}
                         alt={product.title_pt}
-                        className="w-full h-full object-cover"
+                        className={`w-full h-full object-cover ${isOut ? "opacity-50 grayscale" : ""}`}
                       />
                     ) : (
                       <ImageIcon size={24} className="text-gray-300" />
@@ -320,16 +400,21 @@ const ProductsTab = ({ token }) => {
                         {product.title_pt}
                       </h3>
 
-                      {isDraft && (
+                      {isHidden && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-gray-200 text-gray-700">
-                          <EyeOff size={11} /> Oculto na loja
+                          <EyeOff size={11} /> Oculto
+                        </span>
+                      )}
+
+                      {isOut && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-100 text-amber-800">
+                          Esgotado
                         </span>
                       )}
 
                       {isCustom && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-red-100 text-accent">
-                          <Sparkles size={11} /> Personalizar (máx.{" "}
-                          {product.max_chars || 120} car.)
+                          <Sparkles size={11} /> Personalizar ({product.max_chars || 120} car.)
                         </span>
                       )}
                     </div>
@@ -349,6 +434,11 @@ const ProductsTab = ({ token }) => {
                           · {product.variants.sizes.length} tamanhos/medidas
                         </span>
                       )}
+                      {product.sort_order != null && product.sort_order !== 1000 && (
+                        <span className="text-gray-400 font-mono">
+                          · #{product.sort_order}
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -358,13 +448,45 @@ const ProductsTab = ({ token }) => {
                         </span>
                       )}
                       <span className="text-accent font-bold font-mono">
-                        €{Number(product.price || 0).toFixed(2)}
+                        {formatPriceLabel(product)}
                       </span>
                     </div>
                   </div>
 
-                  {/* Acções */}
-                  <div className="flex items-center gap-1.5 self-start sm:self-center shrink-0">
+                  {/* Acções rápidas */}
+                  <div className="flex flex-wrap items-center gap-1.5 self-start sm:self-center shrink-0">
+                    {product.category !== "rascunhos" && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleQuickToggle(product, "hidden")}
+                        className={`p-1.5 rounded-md border transition-colors ${
+                          isHidden
+                            ? "border-gray-300 bg-gray-100 text-gray-600 hover:bg-gray-200"
+                            : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                        }`}
+                        title={isHidden ? "Mostrar na loja" : "Ocultar na loja"}
+                      >
+                        {isHidden ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => handleQuickToggle(product, "in_stock")}
+                      className={`px-2 py-1 text-[11px] font-semibold rounded-md border transition-colors ${
+                        isOut
+                          ? "border-amber-300 bg-amber-100 text-amber-800 hover:bg-amber-200"
+                          : "border-gray-200 bg-white text-gray-600 hover:bg-gray-100"
+                      }`}
+                      title={
+                        isOut ? "Marcar como em stock" : "Marcar como esgotado"
+                      }
+                    >
+                      {isOut ? "Esgotado" : "Em stock"}
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => handleDuplicate(product)}
@@ -372,7 +494,7 @@ const ProductsTab = ({ token }) => {
                       title="Duplicar produto"
                     >
                       <Copy size={14} />
-                      <span className="hidden md:inline">Duplicar</span>
+                      <span className="hidden lg:inline">Duplicar</span>
                     </button>
                     <button
                       type="button"
@@ -385,7 +507,7 @@ const ProductsTab = ({ token }) => {
                       aria-label="Editar produto"
                     >
                       <Edit size={14} />
-                      <span className="hidden md:inline">Editar</span>
+                      <span className="hidden lg:inline">Editar</span>
                     </button>
                     <button
                       type="button"
@@ -413,12 +535,14 @@ const ProductsTab = ({ token }) => {
                 </p>
                 {(selectedCategory !== "all" ||
                   selectedCollection !== "all" ||
+                  statusFilter !== "all" ||
                   searchQuery) && (
                   <button
                     type="button"
                     onClick={() => {
                       setSelectedCategory("all");
                       setSelectedCollection("all");
+                      setStatusFilter("all");
                       setSearchQuery("");
                     }}
                     className="text-xs font-semibold text-accent underline"

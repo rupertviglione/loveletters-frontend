@@ -1,15 +1,24 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { LogOut, Package, ShoppingBag, Mail, Send, Clock, FileText } from "lucide-react";
+import {
+  LogOut,
+  Package,
+  ShoppingBag,
+  Mail,
+  Send,
+  Clock,
+  FileText,
+  Settings,
+} from "lucide-react";
 import { adminVerify, adminGetNotifications } from "@/services/api";
 import ProductsTab from "@/components/admin/ProductsTab";
 import OrdersTab from "@/components/admin/OrdersTab";
 import ContactsTab from "@/components/admin/ContactsTab";
 import OutboxTab from "@/components/admin/OutboxTab";
 import EmailsTab from "@/components/admin/EmailsTab";
+import SettingsTab from "@/components/admin/SettingsTab";
 
 const NOTIFY_POLL_MS = 30000;
-// Threshold (in minutes) below which we surface a "session expires soon" hint.
 const EXPIRY_WARN_THRESHOLD_MIN = 30;
 
 const AdminDashboard = () => {
@@ -29,8 +38,6 @@ const AdminDashboard = () => {
         setExpiresInMin(Math.floor(mins));
       }
     } catch (err) {
-      // 401 is handled globally in api.js (hard redirect with ?expired=1).
-      // For other errors (transient network), keep the user where they are.
       if (err?.status === 401) {
         localStorage.removeItem("admin_token");
         if (
@@ -81,8 +88,6 @@ const AdminDashboard = () => {
     navigate("/admin/login");
   };
 
-  // Auto-logout exactly when the token expires (server-reported), so the
-  // operator isn't surprised by a stale 401 mid-action.
   useEffect(() => {
     if (autoLogoutRef.current) {
       clearTimeout(autoLogoutRef.current);
@@ -171,6 +176,13 @@ const AdminDashboard = () => {
               label="EMAILS"
               testId="admin-tab-emails"
             />
+            <TabButton
+              active={activeTab === "settings"}
+              onClick={() => setActiveTab("settings")}
+              icon={<Settings size={20} />}
+              label="DEFINIÇÕES"
+              testId="admin-tab-settings"
+            />
           </div>
 
           <div className="p-4 sm:p-6">
@@ -198,6 +210,7 @@ const AdminDashboard = () => {
             )}
             {activeTab === "outbox" && <OutboxTab token={token} />}
             {activeTab === "emails" && <EmailsTab token={token} />}
+            {activeTab === "settings" && <SettingsTab token={token} />}
           </div>
         </div>
       </div>

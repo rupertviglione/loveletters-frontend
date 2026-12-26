@@ -89,9 +89,6 @@ const Home = () => {
                 'And yes, our letters have a different form. They are meant to be worn close to the heart, against the skin, to kiss the shoulder, to dress walls.'
               )}
             </p>
-            <p className="font-courier font-bold uppercase text-sm md:text-base tracking-widest text-accent pt-2">
-              In love with myself.
-            </p>
           </div>
         </div>
       </section>
@@ -104,19 +101,34 @@ const Home = () => {
               We care
             </h2>
             <p className="font-serif text-base md:text-lg leading-relaxed text-foreground/90">
-              {t(
-                'Na Love Letters estamos comprometidos com a utilização de têxteis biológicos produzidos com fibras naturais, fibras provenientes de materiais renováveis ou reciclados. Produzimos quantidades reduzidas das nossas peças, com o objectivo de minimizar o desperdício e, naturalmente, na selecção dos nossos parceiros, procuramos o total alinhamento com estes princípios.',
-                'At Love Letters we are committed to using organic textiles produced with natural fibres, and fibres derived from renewable or recycled materials. We produce small quantities of our pieces in order to minimise waste and, naturally, when selecting our partners, we seek complete alignment with these principles.'
-              )}
+              Na Love Letters estamos comprometidos com a utilização de têxteis biológicos produzidos com fibras naturais, fibras provenientes de materiais renováveis ou reciclados. Produzimos quantidades reduzidas das nossas peças, com o objectivo de minimizar o desperdício e, naturalmente, na selecção dos nossos parceiros, procuramos o total alinhamento com estes princípios.
             </p>
           </div>
 
-          <h2 className="font-syne text-3xl md:text-5xl lg:text-6xl font-bold uppercase tracking-tight leading-tight text-center">
-            THIS IS A <span className="text-accent">LOVE<br/>POEM.</span>
-          </h2>
+          <div className="text-center space-y-12">
+            <h2 className="font-syne text-3xl md:text-5xl lg:text-6xl font-bold uppercase tracking-tight leading-tight">
+              THIS IS A <span className="text-accent">LOVE<br/>POEM.</span>
+            </h2>
+
+            <div className="pt-6 border-t border-border/60 max-w-xl mx-auto space-y-3">
+              <p className="font-courier font-bold text-xl md:text-2xl uppercase tracking-wider">
+                Better Together
+              </p>
+              <p className="font-serif text-lg md:text-xl italic text-foreground/80">
+                Porque há coisas que fazem mais sentido juntas.
+              </p>
+              <div className="pt-2">
+                <Link
+                  to="/shop"
+                  className="inline-block font-mono text-xs uppercase tracking-widest text-accent underline hover:opacity-80 transition-opacity"
+                >
+                  Descobrir conjuntos →
+                </Link>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
-
 
       {/* Banner */}
       <div className="mt-10 md:mt-16 mb-10 md:mb-16">

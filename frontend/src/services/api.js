@@ -576,3 +576,24 @@ export const adminUploadImage = (token, file) => {
   });
 };
 
+export const adminGetProducts = (token) =>
+  apiFetch("/admin/products", { headers: auth(token) });
+
+export const adminPatchProduct = (token, productId, payload) =>
+  apiFetch(`/admin/products/${productId}`, {
+    method: "PATCH",
+    headers: auth(token),
+    json: payload,
+  });
+
+export const getPublicConfig = () => apiFetch("/config");
+
+export const adminGetSettings = (token) =>
+  apiFetch("/admin/settings", { headers: auth(token) });
+
+export const adminUpdateSettings = (token, payload) =>
+  apiFetch("/admin/settings", {
+    method: "PUT",
+    headers: auth(token),
+    json: payload,
+  });

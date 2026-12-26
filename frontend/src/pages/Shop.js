@@ -194,8 +194,18 @@ const Shop = () => {
       ) : shouldShowProductGrid ? (
         <div className="max-w-[1400px] mx-auto px-4 md:px-8 py-8 md:py-12">
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
-            {filteredProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
+         {filteredProducts.map((product) => (
+              <div
+                key={product.id}
+                className={`relative ${product.in_stock === false ? "opacity-75" : ""}`}
+              >
+                <ProductCard product={product} />
+                {product.in_stock === false && (
+                  <span className="pointer-events-none absolute top-2 left-2 z-10 px-2 py-0.5 bg-foreground text-background text-[10px] font-mono font-bold uppercase tracking-widest">
+                    Esgotado
+                  </span>
+                )}
+              </div>
             ))}
           </div>
         </div>

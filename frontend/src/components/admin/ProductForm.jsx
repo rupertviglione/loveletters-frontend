@@ -8,9 +8,13 @@ import {
   ArrowLeft,
   ArrowRight,
   X,
+  Plus,
+  Trash2,
   Link as LinkIcon,
   ChevronDown,
   ChevronUp,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import {
   adminCreateProduct,
@@ -33,14 +37,23 @@ const CATEGORIES = [
 
 const NON_CUSTOMIZABLE_CATEGORIES = ["camisas", "posters", "bundles"];
 
-const APPAREL_SIZES = ["S", "M", "L", "XL", "XXL"];
+const ADULT_SIZES = ["S", "M", "L", "XL", "XXL"];
+const KIDS_SIZES = ["2-4", "4-6", "6-8", "8-10", "10-12", "12-14"];
 const POSTER_SIZES = [
+  "A6 postal – 10x15cm",
   "A4 – 21cm por 29,7cm",
   "A3 – 29,7 cm por 42,0cm",
-  "A6 postal – 10x15cm",
 ];
+const POSTER_DEFAULT_PRICES = {
+  "A6 postal – 10x15cm": "10",
+  "A4 – 21cm por 29,7cm": "25",
+  "A3 – 29,7 cm por 42,0cm": "55",
+};
+
 const COLOR_OPTIONS = [
   { id: "white", label: "Branco", swatch: "#ffffff" },
+  { id: "beige", label: "Bege", swatch: "#e6d8c3" },
+  { id: "fuchsia", label: "Fúcsia", swatch: "#d91678" },
   { id: "black", label: "Preto", swatch: "#111111" },
   { id: "red", label: "Vermelho", swatch: "#c81e1e" },
   { id: "blue", label: "Azul", swatch: "#1d4ed8" },
@@ -49,42 +62,91 @@ const COLOR_OPTIONS = [
   { id: "ochre-brown", label: "Castanho ocre", swatch: "#9a6324" },
 ];
 
+const DEFAULT_TSHIRT_COLORS = [
+  "white",
+  "black",
+  "red",
+  "blue",
+  "pink",
+  "yellow",
+  "ochre-brown",
+];
+const DEFAULT_SHIRT_COLORS = ["white", "beige", "fuchsia"];
+
 const getDefaultSizesForCategory = (cat) => {
-  if (["tshirts", "camisas"].includes(cat)) return [...APPAREL_SIZES];
+  if (["tshirts", "camisas"].includes(cat)) return [...ADULT_SIZES];
   if (cat === "posters") return [...POSTER_SIZES];
   return [];
 };
 
 const getDefaultColorsForCategory = (cat) => {
-  if (["tshirts", "camisas", "totebags"].includes(cat)) {
-    return COLOR_OPTIONS.map((c) => c.id);
-  }
+  if (cat === "camisas") return [...DEFAULT_SHIRT_COLORS];
+  if (["tshirts", "totebags"].includes(cat)) return [...DEFAULT_TSHIRT_COLORS];
   return [];
+};
+
+const normalizeInitialBundleItems = (raw) => {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item) =>
+      typeof item === "string"
+        ? item
+        : item?.title_pt || item?.title_en || "",
+    )
+    .filter((s) => s.trim().length > 0);
+};
+
+const normalizeInitialSizePrices = (product, sizes) => {
+  const result = {};
+  const raw = product?.size_prices || {};
+  const isPoster = (product?.category || "") === "posters";
+  for (const s of sizes) {
+    const val = raw[s] ?? raw[s.replace(/\./g, "_")];
+    if (val !== undefined && val !== null && val !== "") {
+      result[s] = String(val);
+    } else if (isPoster && POSTER_DEFAULT_PRICES[s]) {
+      result[s] = POSTER_DEFAULT_PRICES[s];
+    }
+  }
+  return result;
 };
 
 const ProductForm = ({ product, token, onSave, onCancel }) => {
   const isEditing = Boolean(product?.id);
   const initialCategory = product?.category || "tshirts";
+  const initialSizes = product?.variants?.sizes?.length
+    ? [...product.variants.sizes]
+    : getDefaultSizesForCategory(initialCategory);
+  const initialColors = product?.variants?.colors?.length
+    ? [...product.variants.colors]
+    : getDefaultColorsForCategory(initialCategory);
+  const initialSizePrices = normalizeInitialSizePrices(product, initialSizes);
 
   const [formData, setFormData] = useState(() => ({
     title_pt: product?.title_pt || product?.title_en || "",
     description_pt: product?.description_pt || product?.description_en || "",
     category: initialCategory,
     subcategory: product?.subcategory || "",
-    price: product?.price ?? "",
+    price: product?.price ?? (initialCategory === "posters" ? "10" : ""),
     original_price: product?.original_price ?? "",
     images: Array.isArray(product?.images) ? product.images : [],
-    sizes: product?.variants?.sizes?.length
-      ? product.variants.sizes
-      : getDefaultSizesForCategory(initialCategory),
-    colors: product?.variants?.colors?.length
-      ? product.variants.colors
-      : getDefaultColorsForCategory(initialCategory),
-    bundle_items: product?.bundle_items || null,
+    sizes: initialSizes,
+    colors: initialColors,
+    size_prices: initialSizePrices,
+    use_size_prices:
+      initialCategory === "posters" ||
+      Object.keys(product?.size_prices || {}).length > 0,
+    bundle_items: normalizeInitialBundleItems(product?.bundle_items),
     is_customizable: Boolean(product?.is_customizable),
     max_chars: product?.max_chars || 120,
+    in_stock: product?.in_stock !== false,
+    hidden: Boolean(product?.hidden),
+    sort_order: product?.sort_order ?? 1000,
   }));
 
+  const [customSizeInput, setCustomSizeInput] = useState("");
+  const [customColorInput, setCustomColorInput] = useState("");
+  const [newBundleItem, setNewBundleItem] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -96,29 +158,58 @@ const ProductForm = ({ product, token, onSave, onCancel }) => {
   const canBeCustomizable = !NON_CUSTOMIZABLE_CATEGORIES.includes(
     formData.category,
   );
-  const sizeOptions =
-    formData.category === "posters"
-      ? POSTER_SIZES
-      : ["tshirts", "camisas"].includes(formData.category)
-        ? APPAREL_SIZES
-        : [];
-  const showColorSelector = ["tshirts", "camisas", "totebags"].includes(
-    formData.category,
+  const showBundleEditor =
+    formData.category === "bundles" || formData.bundle_items.length > 0;
+
+  const knownSizePool = Array.from(
+    new Set([
+      ...(formData.category === "posters"
+        ? POSTER_SIZES
+        : [...ADULT_SIZES, ...KIDS_SIZES]),
+      ...formData.sizes,
+    ]),
   );
 
+  const knownColorIds = COLOR_OPTIONS.map((c) => c.id);
+  const extraColors = formData.colors.filter((c) => !knownColorIds.includes(c));
+
   const handleCategoryChange = (nextCat) => {
+    const nextSizes = getDefaultSizesForCategory(nextCat);
+    const nextColors = getDefaultColorsForCategory(nextCat);
+    const isPoster = nextCat === "posters";
     setFormData((prev) => ({
       ...prev,
       category: nextCat,
       subcategory: ["tshirts", "totebags"].includes(nextCat)
         ? prev.subcategory
         : "",
-      sizes: getDefaultSizesForCategory(nextCat),
-      colors: getDefaultColorsForCategory(nextCat),
+      sizes: nextSizes,
+      colors: nextColors,
+      use_size_prices: isPoster,
+      size_prices: isPoster ? { ...POSTER_DEFAULT_PRICES } : {},
+      price: isPoster && !prev.price ? "10" : prev.price,
       is_customizable: NON_CUSTOMIZABLE_CATEGORIES.includes(nextCat)
         ? false
         : prev.is_customizable,
     }));
+  };
+
+  const applySizePreset = (preset) => {
+    setFormData((prev) => {
+      if (preset === "adult") return { ...prev, sizes: [...ADULT_SIZES] };
+      if (preset === "kids") return { ...prev, sizes: [...KIDS_SIZES] };
+      if (preset === "both")
+        return { ...prev, sizes: [...ADULT_SIZES, ...KIDS_SIZES] };
+      if (preset === "posters") {
+        return {
+          ...prev,
+          sizes: [...POSTER_SIZES],
+          use_size_prices: true,
+          size_prices: { ...POSTER_DEFAULT_PRICES, ...prev.size_prices },
+        };
+      }
+      return { ...prev, sizes: [], use_size_prices: false, size_prices: {} };
+    });
   };
 
   const toggleListValue = (field, value) => {
@@ -132,6 +223,52 @@ const ProductForm = ({ product, token, onSave, onCancel }) => {
           : [...current, value],
       };
     });
+  };
+
+  const addCustomSize = () => {
+    const val = customSizeInput.trim();
+    if (!val) return;
+    setFormData((prev) => ({
+      ...prev,
+      sizes: prev.sizes.includes(val) ? prev.sizes : [...prev.sizes, val],
+    }));
+    setCustomSizeInput("");
+  };
+
+  const addCustomColor = () => {
+    const val = customColorInput.trim();
+    if (!val) return;
+    setFormData((prev) => ({
+      ...prev,
+      colors: prev.colors.includes(val) ? prev.colors : [...prev.colors, val],
+    }));
+    setCustomColorInput("");
+  };
+
+  const addBundleItem = () => {
+    const val = newBundleItem.trim();
+    if (!val) return;
+    setFormData((prev) => ({
+      ...prev,
+      bundle_items: [...prev.bundle_items, val],
+    }));
+    setNewBundleItem("");
+  };
+
+  const updateBundleItem = (index, value) => {
+    setFormData((prev) => ({
+      ...prev,
+      bundle_items: prev.bundle_items.map((item, i) =>
+        i === index ? value : item,
+      ),
+    }));
+  };
+
+  const removeBundleItem = (index) => {
+    setFormData((prev) => ({
+      ...prev,
+      bundle_items: prev.bundle_items.filter((_, i) => i !== index),
+    }));
   };
 
   const uploadFiles = async (fileList) => {
@@ -217,7 +354,25 @@ const ProductForm = ({ product, token, onSave, onCancel }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    const parsedPrice = parseFloat(String(formData.price).replace(",", "."));
+    const cleanSizePrices = {};
+    if (formData.use_size_prices && formData.sizes.length > 0) {
+      for (const s of formData.sizes) {
+        const rawVal = formData.size_prices?.[s];
+        if (rawVal !== undefined && rawVal !== null && String(rawVal).trim() !== "") {
+          const parsed = parseFloat(String(rawVal).replace(",", "."));
+          if (Number.isFinite(parsed) && parsed > 0) {
+            cleanSizePrices[s] = parsed;
+          }
+        }
+      }
+    }
+
+    let parsedPrice = parseFloat(String(formData.price).replace(",", "."));
+    const sizePriceValues = Object.values(cleanSizePrices);
+    if ((!Number.isFinite(parsedPrice) || parsedPrice <= 0) && sizePriceValues.length > 0) {
+      parsedPrice = Math.min(...sizePriceValues);
+    }
+
     if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
       toast.error("Indica um preço válido superior a 0€.");
       return;
@@ -234,15 +389,17 @@ const ProductForm = ({ product, token, onSave, onCancel }) => {
         : null;
 
     const variants = {};
-    if (sizeOptions.length > 0 && formData.sizes.length > 0) {
-      variants.sizes = formData.sizes;
-    }
-    if (showColorSelector && formData.colors.length > 0) {
-      variants.colors = formData.colors;
-    }
+    if (formData.sizes.length > 0) variants.sizes = formData.sizes;
+    if (formData.colors.length > 0) variants.colors = formData.colors;
+
+    const cleanBundleItems = formData.bundle_items
+      .map((text) => text.trim())
+      .filter(Boolean)
+      .map((text) => ({ title_pt: text, title_en: text }));
 
     const cleanTitle = formData.title_pt.trim();
     const cleanDescription = formData.description_pt.trim();
+    const parsedOrder = parseInt(String(formData.sort_order), 10);
 
     const payload = {
       title_pt: cleanTitle,
@@ -258,8 +415,10 @@ const ProductForm = ({ product, token, onSave, onCancel }) => {
           : null,
       images: formData.images,
       variants: Object.keys(variants).length > 0 ? variants : null,
+      size_prices:
+        Object.keys(cleanSizePrices).length > 0 ? cleanSizePrices : {},
       is_bundle: formData.category === "bundles",
-      bundle_items: formData.bundle_items,
+      bundle_items: cleanBundleItems,
       is_customizable: canBeCustomizable
         ? Boolean(formData.is_customizable)
         : false,
@@ -267,6 +426,9 @@ const ProductForm = ({ product, token, onSave, onCancel }) => {
         canBeCustomizable && formData.is_customizable
           ? Number(formData.max_chars) || 120
           : 120,
+      in_stock: Boolean(formData.in_stock),
+      hidden: Boolean(formData.hidden),
+      sort_order: Number.isFinite(parsedOrder) ? parsedOrder : 1000,
     };
 
     setSaving(true);
@@ -296,7 +458,7 @@ const ProductForm = ({ product, token, onSave, onCancel }) => {
             {isEditing ? "Editar produto" : "Novo produto"}
           </h3>
           <p className="text-xs text-gray-500">
-            Preenche os dados em português e anexa as fotografias.
+            Preenche os dados do produto, opções de tamanho/cor e fotografias.
           </p>
         </div>
         <button
@@ -309,11 +471,43 @@ const ProductForm = ({ product, token, onSave, onCancel }) => {
         </button>
       </div>
 
-      {/* 1. Informação básica */}
+      {/* 1. Informação básica e estado */}
       <div className="bg-white border border-gray-200 rounded-md p-4 space-y-4">
-        <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500">
-          1. Informação do produto
-        </h4>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+            1. Informação e estado
+          </h4>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setFormData((prev) => ({ ...prev, hidden: !prev.hidden }))
+              }
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                formData.hidden
+                  ? "bg-gray-200 text-gray-700 border-gray-300"
+                  : "bg-emerald-50 text-emerald-700 border-emerald-200"
+              }`}
+            >
+              {formData.hidden ? <EyeOff size={13} /> : <Eye size={13} />}
+              {formData.hidden ? "Oculto na loja" : "Visível na loja"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setFormData((prev) => ({ ...prev, in_stock: !prev.in_stock }))
+              }
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                formData.in_stock
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : "bg-amber-100 text-amber-800 border-amber-300"
+              }`}
+            >
+              {formData.in_stock ? "Em stock" : "Esgotado"}
+            </button>
+          </div>
+        </div>
 
         <div>
           <label className="block text-sm font-medium mb-1.5">
@@ -348,13 +542,13 @@ const ProductForm = ({ product, token, onSave, onCancel }) => {
         </div>
       </div>
 
-      {/* 2. Organização e Preço */}
+      {/* 2. Categoria, Preço e Ordem */}
       <div className="bg-white border border-gray-200 rounded-md p-4 space-y-4">
         <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500">
-          2. Categoria e preço
+          2. Categoria, preço e ordem
         </h4>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           <div>
             <label className="block text-sm font-medium mb-1.5">
               Categoria *
@@ -399,7 +593,7 @@ const ProductForm = ({ product, token, onSave, onCancel }) => {
 
           <div>
             <label className="block text-sm font-medium mb-1.5">
-              Preço (€) *
+              {formData.use_size_prices ? "Preço base (€) *" : "Preço (€) *"}
             </label>
             <input
               type="number"
@@ -410,7 +604,7 @@ const ProductForm = ({ product, token, onSave, onCancel }) => {
                 setFormData({ ...formData, price: e.target.value })
               }
               placeholder="25.00"
-              required
+              required={!formData.use_size_prices}
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-accent"
             />
           </div>
@@ -427,144 +621,425 @@ const ProductForm = ({ product, token, onSave, onCancel }) => {
               onChange={(e) =>
                 setFormData({ ...formData, original_price: e.target.value })
               }
-              placeholder="Opcional (promoção)"
+              placeholder="Opcional"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-accent"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium mb-1.5">
+              Ordem na loja
+            </label>
+            <input
+              type="number"
+              min="0"
+              max="99999"
+              value={formData.sort_order}
+              onChange={(e) =>
+                setFormData({ ...formData, sort_order: e.target.value })
+              }
+              title="Números mais baixos aparecem primeiro na loja (ex: 1, 2, 3...)"
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-accent"
             />
           </div>
         </div>
       </div>
 
-      {/* 3. Opções e Personalização */}
-      {(sizeOptions.length > 0 || showColorSelector || canBeCustomizable) && (
-        <div className="bg-white border border-gray-200 rounded-md p-4 space-y-4">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500">
-            3. Opções da peça
-          </h4>
-
-          {sizeOptions.length > 0 && (
+      {/* 3. Conteúdo do Conjunto ("Inclui:") */}
+      {showBundleEditor && (
+        <div className="bg-white border border-gray-200 rounded-md p-4 space-y-3">
+          <div className="flex items-center justify-between">
             <div>
-              <label className="block text-sm font-medium mb-2">
-                {formData.category === "posters"
-                  ? "Medidas disponíveis"
-                  : "Tamanhos disponíveis"}
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {sizeOptions.map((size) => {
-                  const active = formData.sizes.includes(size);
-                  return (
-                    <button
-                      key={size}
-                      type="button"
-                      onClick={() => toggleListValue("sizes", size)}
-                      className={`px-3 py-1.5 text-xs font-semibold rounded border transition-colors ${
-                        active
-                          ? "bg-gray-900 text-white border-gray-900"
-                          : "bg-white text-gray-500 border-gray-300 hover:border-gray-500"
-                      }`}
-                    >
-                      {size}
-                    </button>
-                  );
-                })}
-              </div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                Lista «Inclui» do Conjunto ({formData.bundle_items.length})
+              </h4>
+              <p className="text-xs text-gray-400">
+                Estes itens aparecem na caixa «INCLUI:» da página do conjunto. Deixa vazia para não mostrar a caixa.
+              </p>
+            </div>
+            {formData.bundle_items.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setFormData((prev) => ({ ...prev, bundle_items: [] }))
+                }
+                className="text-xs text-red-600 hover:underline"
+              >
+                Limpar lista
+              </button>
+            )}
+          </div>
+
+          {formData.bundle_items.length > 0 && (
+            <div className="space-y-2">
+              {formData.bundle_items.map((item, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={item}
+                    onChange={(e) => updateBundleItem(idx, e.target.value)}
+                    className="flex-1 px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-accent"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removeBundleItem(idx)}
+                    className="p-1.5 text-red-600 hover:bg-red-50 rounded"
+                    aria-label="Remover item do conjunto"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              ))}
             </div>
           )}
 
-          {showColorSelector && (
-            <div>
-              <label className="block text-sm font-medium mb-2">
-                Cores apresentadas{" "}
-                <span className="text-xs font-normal text-gray-400">
-                  (a loja inclui sempre «Outra cor»)
-                </span>
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {COLOR_OPTIONS.map((color) => {
-                  const active = formData.colors.includes(color.id);
-                  return (
-                    <button
-                      key={color.id}
-                      type="button"
-                      onClick={() => toggleListValue("colors", color.id)}
-                      className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded border transition-colors ${
-                        active
-                          ? "bg-gray-900 text-white border-gray-900"
-                          : "bg-white text-gray-600 border-gray-300 hover:border-gray-500"
-                      }`}
-                    >
-                      <span
-                        className="w-3 h-3 rounded-full border border-gray-300 shrink-0"
-                        style={{ backgroundColor: color.swatch }}
-                      />
-                      {color.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={newBundleItem}
+              onChange={(e) => setNewBundleItem(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addBundleItem();
+                }
+              }}
+              placeholder="Ex: T-shirt Era uma vez"
+              className="flex-1 px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-accent"
+            />
+            <button
+              type="button"
+              onClick={addBundleItem}
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold bg-gray-900 text-white rounded-md hover:bg-gray-800"
+            >
+              <Plus size={14} /> Adicionar item
+            </button>
+          </div>
+        </div>
+      )}
 
-          {canBeCustomizable && (
-            <div className="pt-3 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center gap-4">
-              <label className="inline-flex items-center gap-2.5 text-sm font-medium cursor-pointer">
+      {/* 4. Tamanhos, Preços por Medida, Cores e Personalização */}
+      <div className="bg-white border border-gray-200 rounded-md p-4 space-y-5">
+        <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+          3. Tamanhos, cores e personalização
+        </h4>
+
+        {/* Tamanhos / Medidas */}
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="block text-sm font-medium">
+              {formData.category === "posters"
+                ? "Medidas disponíveis"
+                : "Tamanhos disponíveis"}
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => applySizePreset("adult")}
+                className="px-2.5 py-1 text-[11px] font-semibold bg-gray-100 hover:bg-gray-200 rounded border border-gray-200"
+              >
+                Adulto (S–XXL)
+              </button>
+              <button
+                type="button"
+                onClick={() => applySizePreset("kids")}
+                className="px-2.5 py-1 text-[11px] font-semibold bg-gray-100 hover:bg-gray-200 rounded border border-gray-200"
+              >
+                Criança (2-4 a 12-14)
+              </button>
+              <button
+                type="button"
+                onClick={() => applySizePreset("both")}
+                className="px-2.5 py-1 text-[11px] font-semibold bg-gray-100 hover:bg-gray-200 rounded border border-gray-200"
+              >
+                Adulto + Criança
+              </button>
+              <button
+                type="button"
+                onClick={() => applySizePreset("posters")}
+                className="px-2.5 py-1 text-[11px] font-semibold bg-gray-100 hover:bg-gray-200 rounded border border-gray-200"
+              >
+                Posters (A6/A4/A3)
+              </button>
+              {formData.sizes.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => applySizePreset("none")}
+                  className="px-2.5 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-50 rounded border border-red-200"
+                >
+                  Sem tamanhos
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {knownSizePool.map((size) => {
+              const active = formData.sizes.includes(size);
+              return (
+                <button
+                  key={size}
+                  type="button"
+                  onClick={() => toggleListValue("sizes", size)}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded border transition-colors ${
+                    active
+                      ? "bg-gray-900 text-white border-gray-900"
+                      : "bg-white text-gray-500 border-gray-300 hover:border-gray-500"
+                  }`}
+                >
+                  {size}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex gap-2 max-w-sm">
+            <input
+              type="text"
+              value={customSizeInput}
+              onChange={(e) => setCustomSizeInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addCustomSize();
+                }
+              }}
+              placeholder="Adicionar outro tamanho/medida..."
+              className="flex-1 px-2.5 py-1.5 text-xs border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-accent"
+            />
+            <button
+              type="button"
+              onClick={addCustomSize}
+              className="px-3 py-1.5 text-xs font-medium bg-gray-200 hover:bg-gray-300 rounded-md"
+            >
+              + Adicionar
+            </button>
+          </div>
+
+          {/* Preço específico por tamanho/medida */}
+          {formData.sizes.length > 0 && (
+            <div className="pt-2 border-t border-gray-100 space-y-3">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={Boolean(formData.is_customizable)}
+                  checked={Boolean(formData.use_size_prices)}
                   onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      is_customizable: e.target.checked,
-                    })
+                    setFormData((prev) => ({
+                      ...prev,
+                      use_size_prices: e.target.checked,
+                    }))
                   }
                   className="w-4 h-4 rounded border-gray-300 accent-accent"
                 />
-                Produto «Personalizar» (mostra caixa de texto próprio na loja)
+                Definir preços diferentes por tamanho / medida (obrigatório nos Posters)
               </label>
 
-              {formData.is_customizable && (
-                <div className="flex items-center gap-2 sm:ml-auto">
-                  <label className="text-xs font-medium text-gray-600 whitespace-nowrap">
-                    Máx. caracteres:
-                  </label>
-                  <input
-                    type="number"
-                    min={10}
-                    max={500}
-                    value={formData.max_chars || 120}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        max_chars: parseInt(e.target.value, 10) || 120,
-                      })
-                    }
-                    className="w-20 px-2 py-1 text-sm border border-gray-300 rounded-md"
-                  />
-                  <div className="flex gap-1">
-                    {[100, 120, 200].map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() =>
-                          setFormData({ ...formData, max_chars: preset })
-                        }
-                        className={`px-2 py-1 text-[11px] rounded border ${
-                          Number(formData.max_chars) === preset
-                            ? "bg-accent text-white border-accent"
-                            : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100"
-                        }`}
-                      >
-                        {preset}
-                      </button>
-                    ))}
-                  </div>
+              {formData.use_size_prices && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 bg-gray-50 p-3 rounded-md border border-gray-200">
+                  {formData.sizes.map((size) => (
+                    <div
+                      key={size}
+                      className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded border border-gray-200"
+                    >
+                      <span className="text-xs font-medium truncate" title={size}>
+                        {size}
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0.01"
+                          value={formData.size_prices?.[size] ?? ""}
+                          onChange={(e) =>
+                            setFormData((prev) => ({
+                              ...prev,
+                              size_prices: {
+                                ...(prev.size_prices || {}),
+                                [size]: e.target.value,
+                              },
+                            }))
+                          }
+                          placeholder={String(formData.price || "0.00")}
+                          className="w-20 px-2 py-1 text-xs font-mono text-right border border-gray-300 rounded"
+                        />
+                        <span className="text-xs text-gray-500">€</span>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
           )}
         </div>
-      )}
 
-      {/* 4. Fotografias */}
+        {/* Cores */}
+        <div className="pt-3 border-t border-gray-100 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="block text-sm font-medium">
+              Cores apresentadas{" "}
+              <span className="text-xs font-normal text-gray-400">
+                (a loja inclui sempre «Outra cor»)
+              </span>
+            </label>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    colors: [...DEFAULT_SHIRT_COLORS],
+                  }))
+                }
+                className="px-2.5 py-1 text-[11px] font-semibold bg-gray-100 hover:bg-gray-200 rounded border border-gray-200"
+              >
+                Camisas (Branco/Bege/Fúcsia)
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    colors: [...DEFAULT_TSHIRT_COLORS],
+                  }))
+                }
+                className="px-2.5 py-1 text-[11px] font-semibold bg-gray-100 hover:bg-gray-200 rounded border border-gray-200"
+              >
+                Paleta T-shirts
+              </button>
+              {formData.colors.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData((prev) => ({ ...prev, colors: [] }))
+                  }
+                  className="px-2.5 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-50 rounded border border-red-200"
+                >
+                  Sem cores
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {COLOR_OPTIONS.map((color) => {
+              const active = formData.colors.includes(color.id);
+              return (
+                <button
+                  key={color.id}
+                  type="button"
+                  onClick={() => toggleListValue("colors", color.id)}
+                  className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded border transition-colors ${
+                    active
+                      ? "bg-gray-900 text-white border-gray-900"
+                      : "bg-white text-gray-600 border-gray-300 hover:border-gray-500"
+                  }`}
+                >
+                  <span
+                    className="w-3 h-3 rounded-full border border-gray-300 shrink-0"
+                    style={{ backgroundColor: color.swatch }}
+                  />
+                  {color.label}
+                </button>
+              );
+            })}
+            {extraColors.map((color) => (
+              <button
+                key={color}
+                type="button"
+                onClick={() => toggleListValue("colors", color)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded border bg-gray-900 text-white border-gray-900"
+              >
+                {color}
+                <X size={11} />
+              </button>
+            ))}
+          </div>
+
+          <div className="flex gap-2 max-w-sm">
+            <input
+              type="text"
+              value={customColorInput}
+              onChange={(e) => setCustomColorInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addCustomColor();
+                }
+              }}
+              placeholder="Adicionar outra cor (ex: Verde seco)..."
+              className="flex-1 px-2.5 py-1.5 text-xs border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-accent"
+            />
+            <button
+              type="button"
+              onClick={addCustomColor}
+              className="px-3 py-1.5 text-xs font-medium bg-gray-200 hover:bg-gray-300 rounded-md"
+            >
+              + Adicionar
+            </button>
+          </div>
+        </div>
+
+        {/* Personalização */}
+        {canBeCustomizable && (
+          <div className="pt-3 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center gap-4">
+            <label className="inline-flex items-center gap-2.5 text-sm font-medium cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(formData.is_customizable)}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    is_customizable: e.target.checked,
+                  })
+                }
+                className="w-4 h-4 rounded border-gray-300 accent-accent"
+              />
+              Produto «Personalizar» (mostra caixa de texto próprio na loja)
+            </label>
+
+            {formData.is_customizable && (
+              <div className="flex items-center gap-2 sm:ml-auto">
+                <label className="text-xs font-medium text-gray-600 whitespace-nowrap">
+                  Máx. caracteres:
+                </label>
+                <input
+                  type="number"
+                  min={10}
+                  max={500}
+                  value={formData.max_chars || 120}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      max_chars: parseInt(e.target.value, 10) || 120,
+                    })
+                  }
+                  className="w-20 px-2 py-1 text-sm border border-gray-300 rounded-md"
+                />
+                <div className="flex gap-1">
+                  {[100, 120, 200].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() =>
+                        setFormData({ ...formData, max_chars: preset })
+                      }
+                      className={`px-2 py-1 text-[11px] rounded border ${
+                        Number(formData.max_chars) === preset
+                          ? "bg-accent text-white border-accent"
+                          : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100"
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* 5. Fotografias */}
       <div className="bg-white border border-gray-200 rounded-md p-4 space-y-4">
         <div className="flex items-center justify-between">
           <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500">
@@ -581,7 +1056,6 @@ const ProductForm = ({ product, token, onSave, onCancel }) => {
           </button>
         </div>
 
-        {/* Zona Drag & Drop */}
         <label
           onDragOver={(e) => {
             e.preventDefault();

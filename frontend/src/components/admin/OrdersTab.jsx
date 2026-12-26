@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { toast } from "react-hot-toast";
 import {
   Save,
@@ -12,6 +12,8 @@ import {
   FileText,
   ExternalLink,
   Download,
+  Search,
+  X,
 } from "lucide-react";
 import {
   adminGetOrders,
@@ -42,6 +44,7 @@ const buildDrafts = (orders) =>
       status: order.status || order.payment_status || "pending",
       tracking_number: order.tracking_number || "",
       tracking_url: order.tracking_url || "",
+      admin_notes: order.admin_notes || "",
     };
     return acc;
   }, {});
@@ -73,6 +76,12 @@ const getBadgeInfo = (order) => {
   return { label: "PENDENTE", className: "bg-yellow-100 text-yellow-700" };
 };
 
+const escapeCsv = (value) => {
+  const str = String(value ?? "").replace(/\r?\n/g, " ");
+  if (/[",;]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
+  return str;
+};
+
 const OrdersTab = ({ token, onCountsChange }) => {
   const [view, setView] = useState("active");
   const [orders, setOrders] = useState([]);
@@ -82,6 +91,8 @@ const OrdersTab = ({ token, onCountsChange }) => {
   const [pendingDelete, setPendingDelete] = useState(null);
   const [openMenuId, setOpenMenuId] = useState(null);
   const [busyOp, setBusyOp] = useState(null);
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const menuRef = useRef(null);
 
   useEffect(() => {
@@ -128,6 +139,96 @@ const OrdersTab = ({ token, onCountsChange }) => {
     fetchOrders();
   }, [fetchOrders]);
 
+  const filteredOrders = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return orders.filter((order) => {
+      if (statusFilter !== "all" && (order.status || "") !== statusFilter) {
+        return false;
+      }
+      if (q) {
+        const haystack = [
+          order.order_number,
+          order.id,
+          order.customer_name,
+          order.customer_email,
+          order.tracking_number,
+          order.admin_notes,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [orders, statusFilter, searchQuery]);
+
+  const handleExportCsv = () => {
+    if (filteredOrders.length === 0) {
+      toast.error("Não há encomendas para exportar.");
+      return;
+    }
+    const headers = [
+      "Nº Encomenda",
+      "Data",
+      "Estado",
+      "Pagamento",
+      "Cliente",
+      "Email",
+      "Telefone",
+      "Morada",
+      "Subtotal (€)",
+      "Envio (€)",
+      "Total (€)",
+      "Produtos",
+      "Tracking",
+      "Comprovativo",
+      "Notas Internas",
+    ];
+    const rows = filteredOrders.map((o) => {
+      const itemsSummary = (o.items || [])
+        .map((it) => {
+          const opts = it.selected_options
+            ? Object.entries(it.selected_options)
+                .filter(([, v]) => v)
+                .map(([k, v]) => `${formatOptionKey(k)}: ${v}`)
+                .join(" | ")
+            : "";
+          return `${it.quantity || 1}x ${it.title_pt || it.title || it.name || "Produto"}${opts ? ` (${opts})` : ""}`;
+        })
+        .join(" ; ");
+      return [
+        o.order_number || o.id,
+        o.created_at ? new Date(o.created_at).toLocaleString("pt-PT") : "",
+        o.status || "",
+        o.payment_method === "bank_transfer" ? "Transferência" : "Stripe",
+        o.customer_name || "",
+        o.customer_email || "",
+        o.customer_phone || o.customer?.phone || "",
+        formatAddress(o.shipping_address || o.shippingAddress || {}),
+        Number(o.subtotal || 0).toFixed(2),
+        Number(o.shipping_total || 0).toFixed(2),
+        getOrderTotal(o).toFixed(2),
+        itemsSummary,
+        o.tracking_number || "",
+        o.transfer_proof_url || "",
+        o.admin_notes || "",
+      ]
+        .map(escapeCsv)
+        .join(",");
+    });
+    const csvContent = `\uFEFF${headers.map(escapeCsv).join(",")}\n${rows.join("\n")}`;
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `encomendas-loveletters-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  };
+
   const updateDraft = (orderId, field, value) => {
     setDrafts((prev) => ({
       ...prev,
@@ -144,6 +245,7 @@ const OrdersTab = ({ token, onCountsChange }) => {
         status: draft.status,
         tracking_number: draft.tracking_number || "",
         tracking_url: draft.tracking_url || "",
+        admin_notes: draft.admin_notes || "",
         notify_customer: true,
         mark_read: true,
       });
@@ -156,6 +258,7 @@ const OrdersTab = ({ token, onCountsChange }) => {
                 status: draft.status,
                 tracking_number: draft.tracking_number || "",
                 tracking_url: draft.tracking_url || "",
+                admin_notes: draft.admin_notes || "",
                 unread: false,
                 seen_by_admin: true,
                 read: true,
@@ -164,7 +267,7 @@ const OrdersTab = ({ token, onCountsChange }) => {
         ),
       );
       onCountsChange?.();
-      toast.success("Alterações guardadas. Cliente notificado por email.");
+      toast.success("Alterações guardadas.");
     } catch (err) {
       toast.error("Erro ao guardar alterações da encomenda");
     } finally {
@@ -286,39 +389,87 @@ const OrdersTab = ({ token, onCountsChange }) => {
 
   return (
     <div>
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
         <h2 className="text-xl font-syne font-bold">
-          Encomendas ({orders.length})
+          Encomendas ({filteredOrders.length}
+          {filteredOrders.length !== orders.length ? ` de ${orders.length}` : ""})
         </h2>
-        <div
-          className="inline-flex border border-gray-200 rounded-md overflow-hidden self-start"
-          data-testid="orders-view-switcher"
-        >
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setView("active")}
-            className={`px-4 py-1.5 text-xs uppercase tracking-wider font-bold transition-colors ${
-              view === "active"
-                ? "bg-accent text-white"
-                : "bg-white text-gray-600 hover:bg-gray-50"
-            }`}
-            data-testid="orders-tab-active"
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border border-gray-300 rounded-md bg-white hover:bg-gray-50"
           >
-            Activas
+            <Download size={14} /> Exportar CSV
           </button>
-          <button
-            type="button"
-            onClick={() => setView("archived")}
-            className={`px-4 py-1.5 text-xs uppercase tracking-wider font-bold border-l border-gray-200 transition-colors ${
-              view === "archived"
-                ? "bg-accent text-white"
-                : "bg-white text-gray-600 hover:bg-gray-50"
-            }`}
-            data-testid="orders-tab-archived"
+          <div
+            className="inline-flex border border-gray-200 rounded-md overflow-hidden"
+            data-testid="orders-view-switcher"
           >
-            Arquivadas
-          </button>
+            <button
+              type="button"
+              onClick={() => setView("active")}
+              className={`px-4 py-1.5 text-xs uppercase tracking-wider font-bold transition-colors ${
+                view === "active"
+                  ? "bg-accent text-white"
+                  : "bg-white text-gray-600 hover:bg-gray-50"
+              }`}
+              data-testid="orders-tab-active"
+            >
+              Activas
+            </button>
+            <button
+              type="button"
+              onClick={() => setView("archived")}
+              className={`px-4 py-1.5 text-xs uppercase tracking-wider font-bold border-l border-gray-200 transition-colors ${
+                view === "archived"
+                  ? "bg-accent text-white"
+                  : "bg-white text-gray-600 hover:bg-gray-50"
+              }`}
+              data-testid="orders-tab-archived"
+            >
+              Arquivadas
+            </button>
+          </div>
         </div>
+      </div>
+
+      {/* Pesquisa e filtro por estado */}
+      <div className="flex flex-col sm:flex-row gap-3 mb-5">
+        <div className="relative flex-1">
+          <Search
+            size={15}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+          />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Pesquisar por nº encomenda, cliente, email ou tracking..."
+            className="w-full pl-9 pr-8 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-accent"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="px-3 py-2 text-sm border border-gray-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-accent"
+        >
+          <option value="all">Todos os estados</option>
+          {ORDER_STATUSES.map((st) => (
+            <option key={st.value} value={st.value}>
+              {st.label}
+            </option>
+          ))}
+        </select>
       </div>
 
       {loading ? (
@@ -328,12 +479,13 @@ const OrdersTab = ({ token, onCountsChange }) => {
         </div>
       ) : (
         <div className="space-y-4">
-          {orders.map((order) => {
+          {filteredOrders.map((order) => {
             const orderId = getRecordId(order);
             const draft = drafts[orderId] || {
               status: order.status || order.payment_status || "pending",
               tracking_number: order.tracking_number || "",
               tracking_url: order.tracking_url || "",
+              admin_notes: order.admin_notes || "",
             };
             const shippingAddress =
               order.shipping_address || order.shippingAddress || {};
@@ -502,6 +654,23 @@ const OrdersTab = ({ token, onCountsChange }) => {
                         disabled={!orderId || savingId === orderId}
                       />
                     </div>
+                  </div>
+
+                  {/* Notas internas (só backoffice) */}
+                  <div className="mb-3" onClick={(e) => e.stopPropagation()}>
+                    <label className="text-xs font-semibold uppercase tracking-wider text-gray-500 block mb-1">
+                      Notas internas (só visível no backoffice):
+                    </label>
+                    <input
+                      type="text"
+                      value={draft.admin_notes || ""}
+                      placeholder="Ex: Encomendada à gráfica, aguardar estampa azul..."
+                      onChange={(e) =>
+                        updateDraft(orderId, "admin_notes", e.target.value)
+                      }
+                      className="w-full px-2 py-1 text-xs border border-gray-300 rounded bg-amber-50/40"
+                      disabled={!orderId || savingId === orderId}
+                    />
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 mb-4">
@@ -673,7 +842,7 @@ const OrdersTab = ({ token, onCountsChange }) => {
               </div>
             );
           })}
-          {orders.length === 0 && (
+          {filteredOrders.length === 0 && (
             <p className="text-gray-500 italic">
               {view === "archived"
                 ? "Sem encomendas arquivadas."

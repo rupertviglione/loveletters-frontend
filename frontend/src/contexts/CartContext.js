@@ -34,8 +34,12 @@ export const CartProvider = ({ children }) => {
     localStorage.setItem('ll-cart', JSON.stringify(items));
   }, [items]);
 
-  const addItem = (product, variant = null) => {
+const addItem = (product, variant = null, priceOverride = null) => {
     const itemId = buildCartItemId(product.id, variant);
+    const effectivePrice =
+      priceOverride !== null && Number.isFinite(Number(priceOverride))
+        ? Number(priceOverride)
+        : Number(product.price || 0);
     let nextCount = 0;
 
     setItems(prev => {
@@ -44,7 +48,7 @@ export const CartProvider = ({ children }) => {
       const next = existing
         ? prev.map(item =>
             item.itemId === itemId
-              ? { ...item, quantity: item.quantity + 1 }
+              ? { ...item, quantity: item.quantity + 1, price: effectivePrice }
               : item,
           )
         : [
@@ -53,7 +57,7 @@ export const CartProvider = ({ children }) => {
               itemId,
               product_id: product.id,
               title: product.title_pt,
-              price: product.price,
+              price: effectivePrice,
               quantity: 1,
               variant,
               image: product.images?.[0] || '',
