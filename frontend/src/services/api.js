@@ -597,3 +597,11 @@ export const adminUpdateSettings = (token, payload) =>
     headers: auth(token),
     json: payload,
   });
+
+  export const adminBulkUpdateProducts = (token, payload) =>
+  apiFetch("/admin/products/bulk-update", {
+    method: "POST",
+    headers: auth(token),
+    json: payload,
+  });
+  

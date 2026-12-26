@@ -5,6 +5,9 @@ import ProductCard from "@/components/ProductCard";
 import SEO from "@/components/SEO";
 import { motion } from "framer-motion";
 
+const SHOP_STATE_KEY = "shop_browse_state";
+const SHOP_RESTORE_SCROLL_KEY = "shop_restore_scroll";
+
 const categories = [
   { id: "tshirts", pt: "T-shirts", en: "T-shirts" },
   { id: "camisas", pt: "Camisas", en: "Shirts" },
@@ -43,12 +46,26 @@ const tshirtSubcategoryMatchers = {
   "dare-to": ["dare to"],
 };
 
+const readSavedShopState = () => {
+  try {
+    const raw = sessionStorage.getItem(SHOP_STATE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+};
+
 const Shop = () => {
   const { language, t } = useLanguage();
+  const saved = readSavedShopState();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [selectedCategory, setSelectedCategory] = useState("tshirts");
-  const [selectedCollection, setSelectedCollection] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState(
+    saved.category || "tshirts",
+  );
+  const [selectedCollection, setSelectedCollection] = useState(
+    saved.collection || "",
+  );
 
   useEffect(() => {
     const fetchProducts = async () => {
@@ -73,6 +90,61 @@ const Shop = () => {
       setSelectedCollection("");
     }
   }, [selectedCategory]);
+
+  useEffect(() => {
+    try {
+      const prev = readSavedShopState();
+      sessionStorage.setItem(
+        SHOP_STATE_KEY,
+        JSON.stringify({
+          ...prev,
+          category: selectedCategory,
+          collection: selectedCollection,
+        }),
+      );
+    } catch {
+      // ignore
+    }
+  }, [selectedCategory, selectedCollection]);
+
+  // Restaurar scroll ao voltar de um produto
+  useEffect(() => {
+    if (loading) return;
+    if (sessionStorage.getItem(SHOP_RESTORE_SCROLL_KEY) !== "1") return;
+    sessionStorage.removeItem(SHOP_RESTORE_SCROLL_KEY);
+    const state = readSavedShopState();
+    const y = Number(state.scrollY || 0);
+    if (y > 0) {
+      requestAnimationFrame(() => {
+        setTimeout(() => window.scrollTo(0, y), 40);
+      });
+    }
+  }, [loading]);
+
+  const handleProductClickCapture = () => {
+    try {
+      sessionStorage.setItem(
+        SHOP_STATE_KEY,
+        JSON.stringify({
+          category: selectedCategory,
+          collection: selectedCollection,
+          scrollY: Math.round(window.scrollY),
+        }),
+      );
+      sessionStorage.setItem(SHOP_RESTORE_SCROLL_KEY, "1");
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSelectCategory = (catId) => {
+    setSelectedCategory(catId);
+    try {
+      sessionStorage.removeItem(SHOP_RESTORE_SCROLL_KEY);
+    } catch {
+      // ignore
+    }
+  };
 
   const filteredProducts =
     ["tshirts", "totebags"].includes(selectedCategory) && selectedCollection
@@ -117,7 +189,7 @@ const Shop = () => {
           {categories.map((category) => (
             <button
               key={category.id}
-              onClick={() => setSelectedCategory(category.id)}
+              onClick={() => handleSelectCategory(category.id)}
               className={`px-3 md:px-5 py-1.5 md:py-2 border uppercase tracking-wider md:tracking-widest text-[10px] md:text-xs font-bold transition-all duration-300 whitespace-nowrap hover:scale-[1.02] active:scale-[0.98] ${
                 selectedCategory === category.id
                   ? "bg-accent text-white border-accent"
@@ -194,9 +266,10 @@ const Shop = () => {
       ) : shouldShowProductGrid ? (
         <div className="max-w-[1400px] mx-auto px-4 md:px-8 py-8 md:py-12">
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
-         {filteredProducts.map((product) => (
+            {filteredProducts.map((product) => (
               <div
                 key={product.id}
+                onClickCapture={handleProductClickCapture}
                 className={`relative ${product.in_stock === false ? "opacity-75" : ""}`}
               >
                 <ProductCard product={product} />

@@ -13,7 +13,13 @@ const Header = () => {
   const isActive = (path) => location.pathname === path;
   const bannerVisible = isFreeShippingBannerVisible(location.pathname);
 
-  useEffect(() => {
+useEffect(() => {
+    if (
+      location.pathname === "/shop" &&
+      sessionStorage.getItem("shop_restore_scroll") === "1"
+    ) {
+      return;
+    }
     window.scrollTo(0, 0);
   }, [location.pathname]);
 

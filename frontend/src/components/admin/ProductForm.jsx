@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { toast } from "react-hot-toast";
 import {
   Loader,
@@ -74,7 +74,8 @@ const DEFAULT_TSHIRT_COLORS = [
 const DEFAULT_SHIRT_COLORS = ["white", "beige", "fuchsia"];
 
 const getDefaultSizesForCategory = (cat) => {
-  if (["tshirts", "camisas"].includes(cat)) return [...ADULT_SIZES];
+  if (cat === "tshirts") return [...ADULT_SIZES, ...KIDS_SIZES];
+  if (cat === "camisas") return [...ADULT_SIZES];
   if (cat === "posters") return [...POSTER_SIZES];
   return [];
 };
@@ -112,6 +113,9 @@ const normalizeInitialSizePrices = (product, sizes) => {
 };
 
 const ProductForm = ({ product, token, onSave, onCancel }) => {
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
   const isEditing = Boolean(product?.id);
   const initialCategory = product?.category || "tshirts";
   const initialSizes = product?.variants?.sizes?.length

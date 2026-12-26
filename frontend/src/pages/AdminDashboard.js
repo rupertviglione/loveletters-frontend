@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   LogOut,
   Package,
@@ -9,6 +9,7 @@ import {
   Clock,
   FileText,
   Settings,
+  ExternalLink,
 } from "lucide-react";
 import { adminVerify, adminGetNotifications } from "@/services/api";
 import ProductsTab from "@/components/admin/ProductsTab";
@@ -20,15 +21,39 @@ import SettingsTab from "@/components/admin/SettingsTab";
 
 const NOTIFY_POLL_MS = 30000;
 const EXPIRY_WARN_THRESHOLD_MIN = 30;
+const VALID_TABS = new Set([
+  "products",
+  "orders",
+  "contacts",
+  "outbox",
+  "emails",
+  "settings",
+]);
 
 const AdminDashboard = () => {
-  const [activeTab, setActiveTab] = useState("products");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get("tab") || "products";
+  const activeTab = VALID_TABS.has(rawTab) ? rawTab : "products";
+
   const [unseenOrders, setUnseenOrders] = useState(0);
   const [unseenContacts, setUnseenContacts] = useState(0);
   const [expiresInMin, setExpiresInMin] = useState(null);
   const autoLogoutRef = useRef(null);
   const navigate = useNavigate();
   const token = localStorage.getItem("admin_token");
+
+  useEffect(() => {
+    if (!searchParams.get("tab")) {
+      setSearchParams({ tab: "products" }, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
+  const handleTabChange = (nextTab) => {
+    if (nextTab === activeTab && !searchParams.get("edit") && !searchParams.get("new")) {
+      return;
+    }
+    setSearchParams({ tab: nextTab });
+  };
 
   const verifyAuth = useCallback(async () => {
     try {
@@ -106,10 +131,22 @@ const AdminDashboard = () => {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <div className="bg-white border-b border-gray-200">
+      <div className="bg-white border-b border-gray-200 sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center py-4 gap-3">
-            <h1 className="text-2xl font-syne font-bold">BACKOFFICE</h1>
+          <div className="flex justify-between items-center py-3.5 gap-3">
+            <div className="flex items-center gap-3">
+              <h1 className="text-xl sm:text-2xl font-syne font-bold">
+                BACKOFFICE
+              </h1>
+              <a
+                href="/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors"
+              >
+                Ver loja <ExternalLink size={12} />
+              </a>
+            </div>
             <div className="flex items-center gap-3">
               {expiresInMin != null &&
                 expiresInMin >= 0 &&
@@ -125,10 +162,10 @@ const AdminDashboard = () => {
                 )}
               <button
                 onClick={handleLogout}
-                className="flex items-center gap-2 px-4 py-2 text-gray-700 hover:text-accent transition-colors"
+                className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-700 hover:text-accent transition-colors"
                 data-testid="admin-logout"
               >
-                <LogOut size={20} />
+                <LogOut size={18} />
                 <span>Sair</span>
               </button>
             </div>
@@ -136,50 +173,50 @@ const AdminDashboard = () => {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
         <div className="bg-white rounded-lg shadow mb-6">
           <div className="flex border-b border-gray-200 overflow-x-auto">
             <TabButton
               active={activeTab === "products"}
-              onClick={() => setActiveTab("products")}
-              icon={<Package size={20} />}
+              onClick={() => handleTabChange("products")}
+              icon={<Package size={18} />}
               label="PRODUTOS"
               testId="admin-tab-products"
             />
             <TabButton
               active={activeTab === "orders"}
-              onClick={() => setActiveTab("orders")}
-              icon={<ShoppingBag size={20} />}
+              onClick={() => handleTabChange("orders")}
+              icon={<ShoppingBag size={18} />}
               label="ENCOMENDAS"
               badge={unseenOrders}
               testId="admin-tab-orders"
             />
             <TabButton
               active={activeTab === "contacts"}
-              onClick={() => setActiveTab("contacts")}
-              icon={<Mail size={20} />}
+              onClick={() => handleTabChange("contacts")}
+              icon={<Mail size={18} />}
               label="MENSAGENS"
               badge={unseenContacts}
               testId="admin-tab-contacts"
             />
             <TabButton
               active={activeTab === "outbox"}
-              onClick={() => setActiveTab("outbox")}
-              icon={<Send size={20} />}
+              onClick={() => handleTabChange("outbox")}
+              icon={<Send size={18} />}
               label="OUTBOX"
               testId="admin-tab-outbox"
             />
             <TabButton
               active={activeTab === "emails"}
-              onClick={() => setActiveTab("emails")}
-              icon={<FileText size={20} />}
+              onClick={() => handleTabChange("emails")}
+              icon={<FileText size={18} />}
               label="EMAILS"
               testId="admin-tab-emails"
             />
             <TabButton
               active={activeTab === "settings"}
-              onClick={() => setActiveTab("settings")}
-              icon={<Settings size={20} />}
+              onClick={() => handleTabChange("settings")}
+              icon={<Settings size={18} />}
               label="DEFINIÇÕES"
               testId="admin-tab-settings"
             />
@@ -192,11 +229,23 @@ const AdminDashboard = () => {
                 data-testid="admin-unseen-banner"
               >
                 {unseenOrders > 0 && (
-                  <span>{unseenOrders} nova(s) encomenda(s) por ver.</span>
+                  <button
+                    type="button"
+                    onClick={() => handleTabChange("orders")}
+                    className="underline hover:opacity-80"
+                  >
+                    {unseenOrders} nova(s) encomenda(s) por ver
+                  </button>
                 )}
                 {unseenOrders > 0 && unseenContacts > 0 && <span> · </span>}
                 {unseenContacts > 0 && (
-                  <span>{unseenContacts} nova(s) mensagem(ns) por ver.</span>
+                  <button
+                    type="button"
+                    onClick={() => handleTabChange("contacts")}
+                    className="underline hover:opacity-80"
+                  >
+                    {unseenContacts} nova(s) mensagem(ns) por ver
+                  </button>
                 )}
               </div>
             )}
@@ -221,7 +270,7 @@ const AdminDashboard = () => {
 const TabButton = ({ active, onClick, icon, label, badge, testId }) => (
   <button
     onClick={onClick}
-    className={`flex items-center gap-2 px-6 py-4 font-medium whitespace-nowrap transition-colors ${
+    className={`flex items-center gap-2 px-5 py-3.5 text-sm font-medium whitespace-nowrap transition-colors ${
       active
         ? "text-accent border-b-2 border-accent"
         : "text-gray-600 hover:text-gray-900"
