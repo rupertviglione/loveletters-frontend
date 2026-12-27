@@ -9,14 +9,15 @@ const Header = () => {
   const { theme, toggleTheme } = useTheme();
   const { getItemCount } = useCart();
   const location = useLocation();
+  const itemCount = getItemCount(); // <-- 1
 
   const isActive = (path) => location.pathname === path;
   const bannerVisible = isFreeShippingBannerVisible(location.pathname);
 
-useEffect(() => {
+  useEffect(() => {
     if (
-      location.pathname === "/shop" &&
-      sessionStorage.getItem("shop_restore_scroll") === "1"
+      location.pathname === '/shop' &&
+      sessionStorage.getItem('shop_restore_scroll') === '1'
     ) {
       return;
     }
@@ -24,20 +25,22 @@ useEffect(() => {
   }, [location.pathname]);
 
   return (
-    <header 
+    <header
       className={`fixed w-full z-50 transition-all duration-300 bg-background/40 backdrop-blur-sm border-b border-border/30 ${bannerVisible ? 'top-[28px] md:top-[30px]' : 'top-0'}`}
       data-testid="header"
       style={{ padding: '8px 0' }}
     >
       <div className="px-3 md:px-8 lg:px-12 flex items-center justify-between" style={{ minHeight: 'auto' }}>
-        <Link 
-          to="/" 
+        <Link
+          to="/"
           className="hover:opacity-70 transition-opacity flex items-center flex-shrink-0"
           data-testid="logo-link"
         >
-          <img 
-            src="/logo-v2.svg" 
-            alt="Love Letters" 
+          <img
+            src="/logo-v2.svg"
+            alt="Love Letters"
+            width={1500}
+            height={200}
             className="h-5 md:h-[30px] w-auto dark:brightness-0 dark:invert"
           />
         </Link>
@@ -84,16 +87,21 @@ useEffect(() => {
 
           <Link
             to="/cart"
+            aria-label={
+              itemCount > 0
+                ? `Abrir carrinho de compras (${itemCount} ${itemCount === 1 ? 'artigo' : 'artigos'})`
+                : 'Abrir carrinho de compras'
+            } // <-- 3
             className="relative p-1.5 md:p-2 hover:text-accent transition-all duration-300"
             data-testid="cart-link"
           >
-            <ShoppingCart size={16} className="md:w-[18px] md:h-[18px]" />
-            {getItemCount() > 0 && (
-              <span 
+            <ShoppingCart size={16} className="md:w-[18px] md:h-[18px]" aria-hidden="true" /> {/* <-- 3 */}
+            {itemCount > 0 && (
+              <span
                 className="absolute -top-0.5 -right-0.5 md:-top-1 md:-right-1 bg-accent text-white text-[10px] md:text-xs font-bold rounded-full w-3.5 h-3.5 md:w-4 md:h-4 flex items-center justify-center font-mono"
                 data-testid="cart-count"
               >
-                {getItemCount()}
+                {itemCount}
               </span>
             )}
           </Link>

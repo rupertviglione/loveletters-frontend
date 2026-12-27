@@ -18,10 +18,17 @@ const Home = () => {
       <section className="relative min-h-[90vh] flex items-start pt-20 md:pt-24">
         <div className="absolute inset-0">
           <img
-            src="/img/hero-bg.png"
-            alt="Love letter background"
+            src="/img/hero-bg.webp"
+            alt=""
+            aria-hidden="true"
+            width={1091}
+            height={1962}
+            loading="eager"
+            decoding="async"
+            fetchPriority="high"
             className="w-full h-full object-cover opacity-20"
           />
+
         </div>
 
         <div className="relative w-full px-4 md:px-8 lg:px-12 py-8 md:py-12 z-10">
