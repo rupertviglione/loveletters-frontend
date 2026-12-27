@@ -21,7 +21,7 @@ const Home = () => {
             src="/img/hero-bg.webp"
             alt=""
             aria-hidden="true"
-            width={1091}
+            width={1472}
             height={1962}
             loading="eager"
             decoding="async"
