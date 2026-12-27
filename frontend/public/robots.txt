@@ -1,4 +1,8 @@
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /checkout
+Disallow: /cart
+Disallow: /success
 
-Sitemap: https://weloveloveletters.netlify.app/sitemap.xml
+Sitemap: https://weloveloveletters.com/sitemap.xml

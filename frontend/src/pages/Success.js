@@ -1,3 +1,4 @@
+export default Success;
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import {
   useNavigate,
@@ -586,9 +587,10 @@ const Success = () => {
                   item.product_title ||
                   "Produto";
                 const qty = item.quantity || 1;
-                const lineTotal = Number(
-                  item.line_total ?? item.total ?? item.unit_price * qty ?? 0,
-                );
+                const lineTotal =
+                  Number(
+                    item.line_total ?? item.total ?? Number(item.unit_price || 0) * qty,
+                  ) || 0;
                 const lineKey =
                   item.id ||
                   item.product_id ||
@@ -665,4 +667,3 @@ const Success = () => {
   );
 };
 
-export default Success;
