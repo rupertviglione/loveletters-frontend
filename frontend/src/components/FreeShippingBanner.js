@@ -28,7 +28,7 @@ const FreeShippingBanner = () => {
       className="fixed top-0 left-0 right-0 z-[60] bg-accent text-white"
       data-testid="free-shipping-banner"
     >
-      <div className="flex items-center justify-center gap-2 px-3 py-1.5 text-[11px] md:text-xs font-courier font-bold uppercase tracking-widest text-center">
+      <div className="flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 text-[10px] sm:text-xs font-courier font-bold uppercase tracking-normal sm:tracking-widest text-center">
         {announcement ? (
           <Bell size={12} className="shrink-0 hidden sm:inline" aria-hidden />
         ) : (
