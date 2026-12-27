@@ -12,7 +12,7 @@ const SEO = ({
   const fullTitle = title ? `${title} — ${siteTitle}` : `${siteTitle} — We love Love Letters`;
   const defaultDescription = 'Love Letters transforma cartas de amor em objectos que podes vestir. Merchandising poético independente inspirado na arte de escrever cartas.';
   const finalDescription = description || defaultDescription;
-  const baseUrl = 'https://weloveloveletters.netlify.app';
+  const baseUrl = 'https://weloveloveletters.com';
   const fullUrl = url ? `${baseUrl}${url}` : baseUrl;
   const fullImage = image.startsWith('http') ? image : `${baseUrl}${image}`;
 
