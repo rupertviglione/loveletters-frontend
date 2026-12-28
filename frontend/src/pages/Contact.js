@@ -3,18 +3,23 @@ import { submitContact, logApiError, formatApiError } from "@/services/api";
 import { Link } from "react-router-dom";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import { useSiteConfig } from "@/contexts/SiteConfigContext";
 import { motion } from "framer-motion";
 import { toast } from "react-hot-toast";
 import SEO from "@/components/SEO";
+import { normalizePageContent } from "@/utils/storeDefaults";
 
 const API = process.env.REACT_APP_BACKEND_URL
   ? `${process.env.REACT_APP_BACKEND_URL}/api`
   : "/api";
-const CONTACT_EMAIL = "hello@weloveloveletters.com";
 
 const Contact = () => {
   const { t } = useLanguage();
   const { theme } = useTheme();
+  const { config } = useSiteConfig();
+  const content = normalizePageContent(config?.page_content);
+  const contactEmail = config?.contact_email || "hello@weloveloveletters.com";
+
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -68,7 +73,6 @@ const Contact = () => {
       if (process.env.NODE_ENV !== "production") {
         console.error("Error sending message:", error);
       }
-      // Surface 422 field errors when the backend rejects the payload.
       if (error?.status === 422) {
         toast.error(
           t(
@@ -98,7 +102,7 @@ const Contact = () => {
       {/* Title */}
       <div className="border-b border-border py-6 md:py-12 px-4 md:px-8 lg:px-12">
         <h1 className="font-syne font-extrabold text-4xl md:text-7xl uppercase tracking-tight leading-none">
-          {t("CONTACTO", "CONTACT")}
+          {content.contact_title || t("CONTACTO", "CONTACT")}
         </h1>
       </div>
 
@@ -111,14 +115,12 @@ const Contact = () => {
         {/* Typewriter with form overlay */}
         <div className="relative w-full md:max-w-3xl md:mx-auto md:px-4 overflow-hidden">
           <div className="relative flex justify-center">
-            {/* Loading placeholder */}
             {!imageLoaded && (
               <div className="flex items-center justify-center py-20">
                 <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-accent"></div>
               </div>
             )}
 
-            {/* Typewriter image - natural size, slightly transparent */}
             <img
               src="/img/maquina-nova.png"
               alt="Typewriter"
@@ -132,7 +134,6 @@ const Contact = () => {
               onLoad={() => setImageLoaded(true)}
             />
 
-            {/* Form positioned on the paper */}
             {imageLoaded && (
               <form
                 onSubmit={handleSubmit}
@@ -208,18 +209,13 @@ const Contact = () => {
         </div>
 
         <div className="text-center font-serif text-sm md:text-base italic text-muted-foreground mt-6 md:mt-8 px-4 space-y-2">
-          <p>
-            {t(
-              "Escreva-nos. As suas palavras são importantes.",
-              "Write to us. Your words matter.",
-            )}
-          </p>
+          {content.contact_subtitle && <p>{content.contact_subtitle}</p>}
           <p>
             <a
-              href={`mailto:${CONTACT_EMAIL}`}
+              href={`mailto:${contactEmail}`}
               className="text-accent underline"
             >
-              {CONTACT_EMAIL}
+              {contactEmail}
             </a>
           </p>
         </div>
