@@ -1,21 +1,17 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { getProducts } from "@/services/api";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { useSiteConfig } from "@/contexts/SiteConfigContext";
 import ProductCard from "@/components/ProductCard";
 import SEO from "@/components/SEO";
 import { motion } from "framer-motion";
+import {
+  normalizeCategories,
+  normalizePageContent,
+} from "@/utils/storeDefaults";
 
 const SHOP_STATE_KEY = "shop_browse_state";
 const SHOP_RESTORE_SCROLL_KEY = "shop_restore_scroll";
-
-const categories = [
-  { id: "tshirts", pt: "T-shirts", en: "T-shirts" },
-  { id: "camisas", pt: "Camisas", en: "Shirts" },
-  { id: "totebags", pt: "Tote Bags", en: "Tote Bags" },
-  { id: "posters", pt: "Posters", en: "Posters" },
-  { id: "complementos", pt: "Complementos", en: "Accessories" },
-  { id: "bundles", pt: "Conjuntos", en: "Bundles" },
-];
 
 const collectionFilters = [
   { id: "o-poema-e-tu", pt: "O poema e tu", en: "O poema e tu" },
@@ -56,17 +52,48 @@ const readSavedShopState = () => {
 
 const Shop = () => {
   const { language, t } = useLanguage();
-  const saved = readSavedShopState();
-  const initialCategory = categories.some((c) => c.id === saved.category)
-    ? saved.category
-    : "tshirts";
+  const { config } = useSiteConfig();
 
+  const visibleCategories = useMemo(
+    () => normalizeCategories(config?.categories).filter((c) => c.visible !== false),
+    [config?.categories],
+  );
+  const content = useMemo(
+    () => normalizePageContent(config?.page_content),
+    [config?.page_content],
+  );
+
+  const saved = readSavedShopState();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [selectedCategory, setSelectedCategory] = useState(initialCategory);
+  const [selectedCategory, setSelectedCategory] = useState(() => {
+    if (saved.category && visibleCategories.some((c) => c.id === saved.category)) {
+      return saved.category;
+    }
+    return visibleCategories[0]?.id || "tshirts";
+  });
   const [selectedCollection, setSelectedCollection] = useState(
     saved.collection || "",
   );
+
+  // Se a categoria seleccionada for ocultada no backoffice, salta para a primeira visível
+  useEffect(() => {
+    if (
+      visibleCategories.length > 0 &&
+      !visibleCategories.some((c) => c.id === selectedCategory)
+    ) {
+      setSelectedCategory(visibleCategories[0].id);
+      setSelectedCollection("");
+    }
+  }, [visibleCategories, selectedCategory]);
+
+  const activeCategoryObj = useMemo(
+    () =>
+      visibleCategories.find((c) => c.id === selectedCategory) ||
+      visibleCategories[0],
+    [visibleCategories, selectedCategory],
+  );
+  const hasCollections = Boolean(activeCategoryObj?.has_collections);
 
   useEffect(() => {
     const fetchProducts = async () => {
@@ -87,10 +114,10 @@ const Shop = () => {
   }, [selectedCategory]);
 
   useEffect(() => {
-    if (!["tshirts", "totebags"].includes(selectedCategory)) {
+    if (!hasCollections) {
       setSelectedCollection("");
     }
-  }, [selectedCategory]);
+  }, [hasCollections]);
 
   useEffect(() => {
     try {
@@ -148,7 +175,7 @@ const Shop = () => {
   };
 
   const filteredProducts =
-    ["tshirts", "totebags"].includes(selectedCategory) && selectedCollection
+    hasCollections && selectedCollection
       ? products.filter((product) => {
           if (product.subcategory) {
             return product.subcategory === selectedCollection;
@@ -161,9 +188,7 @@ const Shop = () => {
         })
       : products;
 
-  const shouldShowProductGrid =
-    !["tshirts", "totebags"].includes(selectedCategory) ||
-    Boolean(selectedCollection);
+  const shouldShowProductGrid = !hasCollections || Boolean(selectedCollection);
 
   return (
     <div
@@ -177,17 +202,19 @@ const Shop = () => {
       />
       <div className="border-b border-border py-6 md:py-12 px-4 md:px-8 lg:px-12">
         <h1 className="font-syne font-extrabold text-4xl md:text-7xl uppercase tracking-tight leading-none mb-4 md:mb-6">
-          {t("LOJA", "SHOP")}
+          {content.shop_title || t("LOJA", "SHOP")}
         </h1>
-        <p className="font-serif text-base md:text-lg text-muted-foreground italic max-w-2xl">
-          {t("Usa o que sentes.", "Wear what you feel.")}
-        </p>
+        {content.shop_subtitle && (
+          <p className="font-serif text-base md:text-lg text-muted-foreground italic max-w-2xl">
+            {content.shop_subtitle}
+          </p>
+        )}
       </div>
 
       {/* Filter buttons */}
       <div className="border-b border-border py-3 md:py-4 px-4 md:px-8 lg:px-12 overflow-x-auto scrollbar-hide">
         <div className="flex gap-2 md:gap-3 flex-wrap md:flex-nowrap">
-          {categories.map((category) => (
+          {visibleCategories.map((category) => (
             <button
               key={category.id}
               onClick={() => handleSelectCategory(category.id)}
@@ -198,13 +225,13 @@ const Shop = () => {
               }`}
               data-testid={`category-filter-${category.id}`}
             >
-              {language === "pt" ? category.pt : category.en}
+              {category.label}
             </button>
           ))}
         </div>
       </div>
 
-      {["tshirts", "totebags"].includes(selectedCategory) && (
+      {hasCollections && (
         <div className="border-b border-border py-3 md:py-4 px-4 md:px-8 lg:px-12 overflow-x-auto scrollbar-hide">
           {!selectedCollection ? (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-5">
@@ -240,22 +267,24 @@ const Shop = () => {
         </div>
       )}
 
-      {selectedCategory === "bundles" && (
+      {(activeCategoryObj?.intro_title || activeCategoryObj?.intro_text) && (
         <motion.div
+          key={activeCategoryObj.id}
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
           className="bg-secondary/30 border-b border-border py-4 md:py-6 px-4 md:px-8 lg:px-12"
         >
           <div className="max-w-3xl">
-            <h2 className="font-courier font-bold text-base md:text-xl uppercase mb-1">
-              Better Together
-            </h2>
-            <p className="font-serif text-sm md:text-base italic text-muted-foreground">
-              {t(
-                "Porque há coisas que fazem mais sentido juntas.",
-                "Because some things make more sense together.",
-              )}
-            </p>
+            {activeCategoryObj.intro_title && (
+              <h2 className="font-courier font-bold text-base md:text-xl uppercase mb-1">
+                {activeCategoryObj.intro_title}
+              </h2>
+            )}
+            {activeCategoryObj.intro_text && (
+              <p className="font-serif text-sm md:text-base italic text-muted-foreground whitespace-pre-line">
+                {activeCategoryObj.intro_text}
+              </p>
+            )}
           </div>
         </motion.div>
       )}
