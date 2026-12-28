@@ -23,17 +23,7 @@ import {
   formatApiError,
 } from "@/services/api";
 import { COLLECTION_SUBCATEGORIES } from "./constants";
-
-const CATEGORIES = [
-  { id: "tshirts", label: "T-shirts" },
-  { id: "camisas", label: "Camisas" },
-  { id: "totebags", label: "Tote Bags" },
-  { id: "posters", label: "Posters e Postais" },
-  { id: "complementos", label: "Complementos" },
-  { id: "bundles", label: "Conjuntos" },
-  { id: "edicao-especial", label: "Edição Especial" },
-  { id: "rascunhos", label: "Rascunhos (oculto na loja)" },
-];
+import { normalizeCategories } from "@/utils/storeDefaults";
 
 const NON_CUSTOMIZABLE_CATEGORIES = ["camisas", "posters", "bundles"];
 
@@ -112,10 +102,30 @@ const normalizeInitialSizePrices = (product, sizes) => {
   return result;
 };
 
-const ProductForm = ({ product, token, onSave, onCancel }) => {
+const ProductForm = ({ product, categories, token, onSave, onCancel }) => {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
+
+  const normalizedCats = normalizeCategories(categories);
+  const categoryOptions = [
+    ...normalizedCats.map((c) => ({
+      id: c.id,
+      label: c.visible === false ? `${c.label} (oculta na loja)` : c.label,
+      has_collections: Boolean(c.has_collections),
+    })),
+    { id: "rascunhos", label: "Rascunhos (oculto na loja)", has_collections: false },
+  ];
+  if (
+    product?.category &&
+    !categoryOptions.some((c) => c.id === product.category)
+  ) {
+    categoryOptions.push({
+      id: product.category,
+      label: product.category,
+      has_collections: false,
+    });
+  }
   const isEditing = Boolean(product?.id);
   const initialCategory = product?.category || "tshirts";
   const initialSizes = product?.variants?.sizes?.length
@@ -157,7 +167,12 @@ const ProductForm = ({ product, token, onSave, onCancel }) => {
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const hasSubcategory = ["tshirts", "totebags"].includes(formData.category);
+  const currentCatOption = categoryOptions.find(
+    (c) => c.id === formData.category,
+  );
+  const hasSubcategory =
+    Boolean(currentCatOption?.has_collections) ||
+    ["tshirts", "totebags"].includes(formData.category);
   const subcategoryRequired = formData.category === "tshirts";
   const canBeCustomizable = !NON_CUSTOMIZABLE_CATEGORIES.includes(
     formData.category,
@@ -181,10 +196,13 @@ const ProductForm = ({ product, token, onSave, onCancel }) => {
     const nextSizes = getDefaultSizesForCategory(nextCat);
     const nextColors = getDefaultColorsForCategory(nextCat);
     const isPoster = nextCat === "posters";
+    const nextHasCollections =
+      Boolean(categoryOptions.find((c) => c.id === nextCat)?.has_collections) ||
+      ["tshirts", "totebags"].includes(nextCat);
     setFormData((prev) => ({
       ...prev,
       category: nextCat,
-      subcategory: ["tshirts", "totebags"].includes(nextCat)
+      subcategory: nextHasCollections
         ? prev.subcategory
         : "",
       sizes: nextSizes,
@@ -563,7 +581,7 @@ const ProductForm = ({ product, token, onSave, onCancel }) => {
               required
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-accent"
             >
-              {CATEGORIES.map((cat) => (
+              {categoryOptions.map((cat) => (
                 <option key={cat.id} value={cat.id}>
                   {cat.label}
                 </option>
