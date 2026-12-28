@@ -1,11 +1,13 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
-import { useLanguage } from '@/contexts/LanguageContext';
-import { motion } from 'framer-motion';
-import SEO from '@/components/SEO';
+import React from "react";
+import { Link } from "react-router-dom";
+import { motion } from "framer-motion";
+import SEO from "@/components/SEO";
+import { useSiteConfig } from "@/contexts/SiteConfigContext";
+import { normalizePageContent } from "@/utils/storeDefaults";
 
 const Home = () => {
-  const { t } = useLanguage();
+  const { config } = useSiteConfig();
+  const content = normalizePageContent(config?.page_content);
 
   return (
     <div className="min-h-screen overflow-x-hidden" data-testid="home-page">
@@ -38,19 +40,23 @@ const Home = () => {
               transition={{ duration: 1, delay: 0.2 }}
               className="font-syne font-extrabold text-[2.5rem] sm:text-5xl md:text-7xl lg:text-8xl uppercase leading-[0.9] tracking-tighter mb-6 md:mb-10"
             >
-              WE <span className="text-accent">LOVE</span><br />
-              LOVE<br />
+              WE <span className="text-accent">LOVE</span>
+              <br />
+              LOVE
+              <br />
               LETTERS<span className="text-accent">.</span>
             </motion.h1>
 
-            <motion.p
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.8, delay: 0.6 }}
-              className="font-serif text-lg md:text-xl italic text-foreground/80 mb-6 md:mb-8 max-w-xl"
-            >
-              {t('Sim, adoramos cartas de amor.', 'Yes, we love love letters.')}
-            </motion.p>
+            {content.home_hero_subtitle && (
+              <motion.p
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.8, delay: 0.6 }}
+                className="font-serif text-lg md:text-xl italic text-foreground/80 mb-6 md:mb-8 max-w-xl"
+              >
+                {content.home_hero_subtitle}
+              </motion.p>
+            )}
 
             <motion.div
               initial={{ opacity: 0 }}
@@ -63,7 +69,7 @@ const Home = () => {
                 className="inline-flex items-center gap-2 px-8 md:px-10 py-4 bg-foreground text-background hover:bg-accent hover:scale-[1.02] active:scale-[0.98] transition-all duration-300 font-courier font-bold uppercase text-xs md:text-sm tracking-wider"
                 data-testid="hero-cta"
               >
-                {t('Entrar na loja', 'Enter the shop')}
+                {content.home_hero_cta || "Entrar na loja"}
                 <span>→</span>
               </Link>
             </motion.div>
@@ -76,28 +82,22 @@ const Home = () => {
         <div className="max-w-[1200px] mx-auto grid grid-cols-1 md:grid-cols-2 gap-12 md:gap-20 items-center">
           <div className="p-6 md:p-16 flex items-center justify-center aspect-square">
             <h2 className="font-syne font-extrabold text-4xl sm:text-5xl md:text-7xl lg:text-8xl uppercase leading-none tracking-tighter text-accent text-center">
-              WRITE<br />
-              THAT LOVE<br />
+              WRITE
+              <br />
+              THAT LOVE
+              <br />
               LETTER.
             </h2>
           </div>
 
           <div className="space-y-8 font-serif text-lg md:text-xl leading-relaxed text-foreground/80">
-            <p>
-              {t(
-                'A Love Letters nasceu pelo desejo de recuperar e renovar a magia de escrever — e receber — cartas de amor.',
-                'Love Letters was born from the desire to recover and renew the magic of writing — and receiving — love letters.'
-              )}
-            </p>
-            <p>
-              {t(
-                'E, sim, as nossas cartas têm uma forma diferente. São para usar junto ao peito, coladas à pele, são para beijar o ombro, para vestir paredes.',
-                'And yes, our letters have a different form. They are meant to be worn close to the heart, against the skin, to kiss the shoulder, to dress walls.'
-              )}
-            </p>
-            <p className="font-courier font-bold uppercase text-sm md:text-base tracking-widest text-accent pt-2">
-              In love with myself.
-            </p>
+            {content.home_manifesto_p1 && <p>{content.home_manifesto_p1}</p>}
+            {content.home_manifesto_p2 && <p>{content.home_manifesto_p2}</p>}
+            {content.home_manifesto_signature && (
+              <p className="font-courier font-bold uppercase text-sm md:text-base tracking-widest text-accent pt-2">
+                {content.home_manifesto_signature}
+              </p>
+            )}
           </div>
         </div>
       </section>
@@ -105,20 +105,28 @@ const Home = () => {
       {/* We care + Editorial Section */}
       <section className="py-20 md:py-28 px-4 md:px-8 lg:px-16 bg-secondary/20 border-t border-border">
         <div className="max-w-[900px] mx-auto space-y-16">
-          <div className="border border-border p-6 md:p-10 bg-background/80 space-y-4 text-left">
-            <h2 className="font-courier font-bold text-xl md:text-2xl uppercase tracking-wider text-accent">
-              We care
-            </h2>
-            <p className="font-serif text-base md:text-lg leading-relaxed text-foreground/90">
-              {t(
-                'Na Love Letters estamos comprometidos com a utilização de têxteis biológicos produzidos com fibras naturais, fibras provenientes de materiais renováveis ou reciclados. Produzimos quantidades reduzidas das nossas peças, com o objectivo de minimizar o desperdício e, naturalmente, na selecção dos nossos parceiros, procuramos o total alinhamento com estes princípios.',
-                'At Love Letters we are committed to using organic textiles produced with natural fibres, and fibres derived from renewable or recycled materials. We produce small quantities of our pieces in order to minimise waste and, naturally, when selecting our partners, we seek complete alignment with these principles.'
+          {(content.home_we_care_title || content.home_we_care_text) && (
+            <div className="border border-border p-6 md:p-10 bg-background/80 space-y-4 text-left">
+              {content.home_we_care_title && (
+                <h2 className="font-courier font-bold text-xl md:text-2xl uppercase tracking-wider text-accent">
+                  {content.home_we_care_title}
+                </h2>
               )}
-            </p>
-          </div>
+              {content.home_we_care_text && (
+                <p className="font-serif text-base md:text-lg leading-relaxed text-foreground/90 whitespace-pre-line">
+                  {content.home_we_care_text}
+                </p>
+              )}
+            </div>
+          )}
 
           <h2 className="font-syne text-3xl md:text-5xl lg:text-6xl font-bold uppercase tracking-tight leading-tight text-center">
-            THIS IS A <span className="text-accent">LOVE<br />POEM.</span>
+            THIS IS A{" "}
+            <span className="text-accent">
+              LOVE
+              <br />
+              POEM.
+            </span>
           </h2>
         </div>
       </section>
