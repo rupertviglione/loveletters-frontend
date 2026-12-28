@@ -20,11 +20,16 @@ import {
 } from "lucide-react";
 import {
   adminGetProducts,
+  adminGetSettings,
   adminUpdateProduct,
   adminBulkUpdateProducts,
   adminDeleteProduct,
   formatApiError,
 } from "@/services/api";
+import {
+  DEFAULT_CATEGORIES,
+  normalizeCategories,
+} from "@/utils/storeDefaults";
 import ProductForm from "./ProductForm";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { COLLECTION_SUBCATEGORIES } from "./constants";
@@ -55,22 +60,7 @@ const TSHIRT_COLORS = [
 ];
 const SHIRT_COLORS = ["white", "beige", "fuchsia"];
 
-const CATEGORY_TABS = [
-  { id: "all", label: "Todos" },
-  { id: "tshirts", label: "T-shirts" },
-  { id: "camisas", label: "Camisas" },
-  { id: "totebags", label: "Tote Bags" },
-  { id: "posters", label: "Posters e Postais" },
-  { id: "complementos", label: "Complementos" },
-  { id: "bundles", label: "Conjuntos" },
-  { id: "edicao-especial", label: "Edição Especial" },
-  { id: "rascunhos", label: "Rascunhos" },
-];
 
-const CATEGORY_LABELS = CATEGORY_TABS.reduce((acc, item) => {
-  acc[item.id] = item.label;
-  return acc;
-}, {});
 
 const SUBCATEGORY_LABELS = COLLECTION_SUBCATEGORIES.reduce((acc, item) => {
   acc[item.id] = item.label;
@@ -109,6 +99,27 @@ const ProductsTab = ({ token }) => {
 
   const initialFilters = useMemo(() => readSavedFilters(), []);
   const [products, setProducts] = useState([]);
+  const [dynamicCategories, setDynamicCategories] = useState(() =>
+    DEFAULT_CATEGORIES.map((c) => ({ ...c })),
+  );
+
+  const categoryTabs = useMemo(
+    () => [
+      { id: "all", label: "Todos" },
+      ...dynamicCategories.map((c) => ({ id: c.id, label: c.label })),
+      { id: "rascunhos", label: "Rascunhos" },
+    ],
+    [dynamicCategories],
+  );
+
+  const categoryLabels = useMemo(
+    () =>
+      categoryTabs.reduce((acc, item) => {
+        acc[item.id] = item.label;
+        return acc;
+      }, {}),
+    [categoryTabs],
+  );
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState(null);
   const [duplicateDraft, setDuplicateDraft] = useState(null);
@@ -166,6 +177,20 @@ const ProductsTab = ({ token }) => {
   useEffect(() => {
     fetchProducts();
   }, [fetchProducts]);
+
+  useEffect(() => {
+    let mounted = true;
+    adminGetSettings(token)
+      .then((data) => {
+        if (mounted && data) {
+          setDynamicCategories(normalizeCategories(data.categories));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [token]);
 
   // Restaurar a posição exacta do scroll ao regressar à lista
   useEffect(() => {
@@ -437,6 +462,7 @@ const ProductsTab = ({ token }) => {
         <ProductForm
           key={editId || (duplicateDraft ? "dup" : "new")}
           product={editingProduct}
+          categories={dynamicCategories}
           token={token}
           onSave={async () => {
             closeForm();
@@ -448,9 +474,13 @@ const ProductsTab = ({ token }) => {
     );
   }
 
-  const showCollectionFilter = ["all", "tshirts", "totebags"].includes(
-    selectedCategory,
+  const selectedCategoryObj = dynamicCategories.find(
+    (c) => c.id === selectedCategory,
   );
+  const showCollectionFilter =
+    selectedCategory === "all" ||
+    Boolean(selectedCategoryObj?.has_collections) ||
+    ["tshirts", "totebags"].includes(selectedCategory);
   const tshirtsCount = countsByCategory.tshirts || 0;
 
   return (
@@ -493,9 +523,15 @@ const ProductsTab = ({ token }) => {
 
       {/* Separadores por Categoria */}
       <div className="flex flex-wrap gap-1.5 mb-4 pb-3 border-b border-gray-200">
-        {CATEGORY_TABS.map((tab) => {
+        {categoryTabs.map((tab) => {
           const count = countsByCategory[tab.id] || 0;
           const active = selectedCategory === tab.id;
+          const tabHasCollections =
+            tab.id === "all" ||
+            Boolean(
+              dynamicCategories.find((c) => c.id === tab.id)?.has_collections,
+            ) ||
+            ["tshirts", "totebags"].includes(tab.id);
           return (
             <button
               key={tab.id}
@@ -503,7 +539,7 @@ const ProductsTab = ({ token }) => {
               onClick={() => {
                 setSelectedCategory(tab.id);
                 setSelectedIds([]);
-                if (!["all", "tshirts", "totebags"].includes(tab.id)) {
+                if (!tabHasCollections) {
                   setSelectedCollection("all");
                 }
               }}
@@ -985,7 +1021,7 @@ const ProductsTab = ({ token }) => {
 
                 <div className="flex flex-wrap items-center gap-2 text-xs text-gray-600 mb-1.5">
                   <span className="px-2 py-0.5 bg-gray-100 rounded font-medium">
-                    {CATEGORY_LABELS[product.category] || product.category}
+                    {categoryLabels[product.category] || product.category}
                   </span>
                   {product.subcategory && (
                     <span className="px-2 py-0.5 bg-amber-50 text-amber-900 border border-amber-200 rounded font-medium">
