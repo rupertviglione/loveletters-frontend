@@ -9,6 +9,7 @@ import {
   Clock,
   FileText,
   Settings,
+  Layers,
   ExternalLink,
 } from "lucide-react";
 import { adminVerify, adminGetNotifications } from "@/services/api";
@@ -18,6 +19,7 @@ import ContactsTab from "@/components/admin/ContactsTab";
 import OutboxTab from "@/components/admin/OutboxTab";
 import EmailsTab from "@/components/admin/EmailsTab";
 import SettingsTab from "@/components/admin/SettingsTab";
+import ContentTab from "@/components/admin/ContentTab";
 
 const NOTIFY_POLL_MS = 30000;
 const EXPIRY_WARN_THRESHOLD_MIN = 30;
@@ -27,6 +29,7 @@ const VALID_TABS = new Set([
   "contacts",
   "outbox",
   "emails",
+  "content",
   "settings",
 ]);
 
@@ -49,7 +52,11 @@ const AdminDashboard = () => {
   }, [searchParams, setSearchParams]);
 
   const handleTabChange = (nextTab) => {
-    if (nextTab === activeTab && !searchParams.get("edit") && !searchParams.get("new")) {
+    if (
+      nextTab === activeTab &&
+      !searchParams.get("edit") &&
+      !searchParams.get("new")
+    ) {
       return;
     }
     setSearchParams({ tab: nextTab });
@@ -214,6 +221,13 @@ const AdminDashboard = () => {
               testId="admin-tab-emails"
             />
             <TabButton
+              active={activeTab === "content"}
+              onClick={() => handleTabChange("content")}
+              icon={<Layers size={18} />}
+              label="PÁGINAS & CAT."
+              testId="admin-tab-content"
+            />
+            <TabButton
               active={activeTab === "settings"}
               onClick={() => handleTabChange("settings")}
               icon={<Settings size={18} />}
@@ -259,6 +273,7 @@ const AdminDashboard = () => {
             )}
             {activeTab === "outbox" && <OutboxTab token={token} />}
             {activeTab === "emails" && <EmailsTab token={token} />}
+            {activeTab === "content" && <ContentTab token={token} />}
             {activeTab === "settings" && <SettingsTab token={token} />}
           </div>
         </div>
