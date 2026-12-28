@@ -15,7 +15,6 @@ const categories = [
   { id: "posters", pt: "Posters", en: "Posters" },
   { id: "complementos", pt: "Complementos", en: "Accessories" },
   { id: "bundles", pt: "Conjuntos", en: "Bundles" },
-  { id: "edicao-especial", pt: "Edição Especial", en: "Special Edition" },
 ];
 
 const collectionFilters = [
@@ -58,11 +57,13 @@ const readSavedShopState = () => {
 const Shop = () => {
   const { language, t } = useLanguage();
   const saved = readSavedShopState();
+  const initialCategory = categories.some((c) => c.id === saved.category)
+    ? saved.category
+    : "tshirts";
+
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [selectedCategory, setSelectedCategory] = useState(
-    saved.category || "tshirts",
-  );
+  const [selectedCategory, setSelectedCategory] = useState(initialCategory);
   const [selectedCollection, setSelectedCollection] = useState(
     saved.collection || "",
   );
@@ -171,7 +172,7 @@ const Shop = () => {
     >
       <SEO
         title="Loja"
-        description="Descobre a colecção Love Letters. T-shirts, camisas, tote bags, posters, complementos e edição especial com poesia que se veste."
+        description="Descobre a colecção Love Letters. T-shirts, camisas, tote bags, posters, complementos e conjuntos com poesia que se veste."
         url="/shop"
       />
       <div className="border-b border-border py-6 md:py-12 px-4 md:px-8 lg:px-12">
