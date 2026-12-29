@@ -8,17 +8,14 @@ import {
 } from "@/services/api";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useCart } from "@/contexts/CartContext";
+import { useSiteConfig } from "@/contexts/SiteConfigContext";
 import { motion } from "framer-motion";
 import { Loader, CreditCard, Landmark } from "lucide-react";
-import { useSiteConfig } from "@/contexts/SiteConfigContext";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
-const CONTACT_EMAIL = "hello@weloveloveletters.com";
-const SHIPPING_NOTE =
-  "Envio gratuito para a Europa em compras acima de 50€. Abaixo de 50€: Portugal 8€, resto da Europa 15€. Compras fora da Europa, contactar hello@weloveloveletters.com.";
-const SHIPPING_NOTE_PREFIX =
-  "Envio gratuito para a Europa em compras acima de 50€. Abaixo de 50€: Portugal 8€, resto da Europa 15€. Compras fora da Europa, contactar ";
+const DEFAULT_CONTACT_EMAIL = "hello@weloveloveletters.com";
 const FREE_SHIPPING_THRESHOLD = 50;
+const FREE_SHIPPING_THRESHOLD_EUROPE = 100;
 const PORTUGAL_SHIPPING_COST = 8;
 const EUROPE_SHIPPING_COST = 15;
 const OUTSIDE_EUROPE_CODE = "OUTSIDE_EUROPE";
@@ -62,28 +59,10 @@ const SHIPPING_COUNTRIES = [
   { code: "VA", label: "Vaticano" },
 ];
 
-const getShippingEstimate = (subtotal, countryCode) => {
-  if (countryCode === OUTSIDE_EUROPE_CODE) {
-    return { supported: false, cost: 0 };
-  }
-
-  if (subtotal >= FREE_SHIPPING_THRESHOLD) {
-    return { supported: true, cost: 0 };
-  }
-
-  return {
-    supported: true,
-    cost: countryCode === "PT" ? PORTUGAL_SHIPPING_COST : EUROPE_SHIPPING_COST,
-  };
-};
-
 const Checkout = () => {
   const { t } = useLanguage();
+  const { items, getTotal, clearCart } = useCart();
   const { config } = useSiteConfig();
-  const freeThreshold = Number(config?.free_shipping_threshold ?? FREE_SHIPPING_THRESHOLD);
-  const ptShipping = Number(config?.portugal_shipping_cost ?? PORTUGAL_SHIPPING_COST);
-  const euShipping = Number(config?.europe_shipping_cost ?? EUROPE_SHIPPING_COST);
-  const { items, getTotal } = useCart();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -100,6 +79,24 @@ const Checkout = () => {
     phone: "",
   });
 
+  const freeScope = (config?.free_shipping_scope || "portugal").toLowerCase();
+  const freeThreshold = Number(
+    config?.free_shipping_threshold ?? FREE_SHIPPING_THRESHOLD,
+  );
+  const freeThresholdEurope = Number(
+    config?.free_shipping_threshold_europe ?? FREE_SHIPPING_THRESHOLD_EUROPE,
+  );
+  const ptShipping = Number(
+    config?.portugal_shipping_cost ?? PORTUGAL_SHIPPING_COST,
+  );
+  const euShipping = Number(
+    config?.europe_shipping_cost ?? EUROPE_SHIPPING_COST,
+  );
+  const contactEmail = config?.contact_email || DEFAULT_CONTACT_EMAIL;
+  const dynamicShippingNote =
+    config?.shipping_note ||
+    `Envio gratuito em Portugal em compras acima de ${freeThreshold}€ (abaixo: ${ptShipping}€). Resto da Europa: ${euShipping}€. Compras fora da Europa, contactar ${contactEmail}.`;
+
   const subtotal = getTotal();
   const selectedCountry = useMemo(
     () =>
@@ -114,25 +111,44 @@ const Checkout = () => {
         : SHIPPING_COUNTRIES[0]),
     [formData.shipping_country, t],
   );
-const shippingEstimate = useMemo(() => {
+
+  const shippingEstimate = useMemo(() => {
     if (formData.shipping_country === OUTSIDE_EUROPE_CODE) {
       return { supported: false, cost: 0 };
     }
-    if (subtotal >= freeThreshold) {
+    const isPt = formData.shipping_country === "PT";
+    let isFree = false;
+    if (freeScope === "portugal") {
+      isFree = isPt && subtotal >= freeThreshold;
+    } else if (freeScope === "europe") {
+      isFree = subtotal >= freeThreshold;
+    } else if (freeScope === "custom") {
+      isFree = isPt
+        ? subtotal >= freeThreshold
+        : subtotal >= freeThresholdEurope;
+    } else {
+      isFree = false;
+    }
+    if (isFree) {
       return { supported: true, cost: 0 };
     }
     return {
       supported: true,
-      cost: formData.shipping_country === "PT" ? ptShipping : euShipping,
+      cost: isPt ? ptShipping : euShipping,
     };
-  }, [subtotal, formData.shipping_country, freeThreshold, ptShipping, euShipping]
-);
+  }, [
+    subtotal,
+    formData.shipping_country,
+    freeScope,
+    freeThreshold,
+    freeThresholdEurope,
+    ptShipping,
+    euShipping,
+  ]);
 
   const shippingCost = shippingEstimate.cost;
   const totalWithShipping = subtotal + shippingCost;
   const isCheckoutBlocked = !shippingEstimate.supported;
-
-const redirectingRef = useRef(false);
 
   useEffect(() => {
     const reset = () => {
@@ -147,16 +163,11 @@ const redirectingRef = useRef(false);
     return () => window.removeEventListener("pageshow", onPageShow);
   }, []);
 
-  useEffect(() => {
-    if (items.length === 0 && !redirectingRef.current) {
-      navigate("/cart");
-    }
-  }, [items.length, navigate]);
-
   if (items.length === 0) {
+    navigate("/cart");
     return null;
   }
-  
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -202,7 +213,7 @@ const redirectingRef = useRef(false);
         },
       };
 
-     if (paymentMethod === "bank_transfer") {
+      if (paymentMethod === "bank_transfer") {
         const res = await createBankTransferOrder(commonPayload);
         try {
           sessionStorage.setItem(
@@ -212,7 +223,7 @@ const redirectingRef = useRef(false);
         } catch {
           /* ignore storage errors */
         }
-        redirectingRef.current = true;
+        clearCart();
         navigate(
           `/success?order_id=${encodeURIComponent(res.order_id)}&token=${encodeURIComponent(res.proof_token)}`,
           { state: { bankTransferData: res } },
@@ -323,17 +334,7 @@ const redirectingRef = useRef(false);
                 {t("Morada de envio", "Shipping address")}
               </h3>
               <p className="text-sm text-muted-foreground mb-4 font-serif">
-                {t(
-                  SHIPPING_NOTE_PREFIX,
-                  "Free shipping to Europe on purchases over €50. Under €50: Portugal €8, rest of Europe €15. Purchases outside Europe, contact ",
-                )}
-                <a
-                  href={`mailto:${CONTACT_EMAIL}`}
-                  className="text-accent underline"
-                >
-                  {CONTACT_EMAIL}
-                </a>
-                .
+                {dynamicShippingNote}
               </p>
               <div className="space-y-6">
                 <div>
@@ -450,8 +451,8 @@ const redirectingRef = useRef(false);
                     {isCheckoutBlocked && (
                       <p className="text-xs text-destructive mt-2 font-serif">
                         {t(
-                          "Compras fora da Europa: contacte hello@weloveloveletters.com para combinarmos a encomenda.",
-                          "Purchases outside Europe: contact hello@weloveloveletters.com so we can arrange your order.",
+                          `Compras fora da Europa: contacte ${contactEmail} para combinarmos a encomenda.`,
+                          `Purchases outside Europe: contact ${contactEmail} so we can arrange your order.`,
                         )}
                       </p>
                     )}
@@ -506,7 +507,10 @@ const redirectingRef = useRef(false);
                       {t("Cartão / MBWay", "Card / MBWay")}
                     </p>
                     <p className="font-serif text-xs text-muted-foreground mt-1">
-                      {t("Pagamento imediato via Stripe.", "Instant payment via Stripe.")}
+                      {t(
+                        "Pagamento imediato via Stripe.",
+                        "Instant payment via Stripe.",
+                      )}
                     </p>
                   </div>
                 </button>
@@ -667,10 +671,7 @@ const redirectingRef = useRef(false);
             </div>
 
             <p className="text-xs text-muted-foreground font-serif leading-relaxed">
-              {t(
-                SHIPPING_NOTE,
-                "Free shipping to Europe on purchases over €50. Under €50: Portugal €8, rest of Europe €15. Purchases outside Europe, contact hello@weloveloveletters.com.",
-              )}
+              {dynamicShippingNote}
             </p>
 
             <div className="flex justify-between items-center pt-3 border-t border-border">

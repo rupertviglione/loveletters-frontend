@@ -16,12 +16,13 @@ const FreeShippingBanner = () => {
 
   if (!isFreeShippingBannerVisible(pathname)) return null;
 
-  const threshold = Number(config?.free_shipping_threshold) || 50;
+  const threshold = Number(config?.free_shipping_threshold ?? 50);
   const announcement = (config?.announcement_banner || "").trim();
   const message =
     announcement ||
-    config?.free_shipping_banner ||
-    `Envio gratuito na Europa em compras acima de ${threshold}€`;
+    (config?.free_shipping_banner || "").trim() ||
+    (config?.auto_shipping_banner || "").trim() ||
+    `Envio gratuito em Portugal acima de ${threshold}€`;
 
   return (
     <div
