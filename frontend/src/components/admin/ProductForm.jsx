@@ -22,8 +22,10 @@ import {
   adminUploadImage,
   formatApiError,
 } from "@/services/api";
-import { COLLECTION_SUBCATEGORIES } from "./constants";
-import { normalizeCategories } from "@/utils/storeDefaults";
+import {
+  normalizeCategories,
+  normalizeCollections,
+} from "@/utils/storeDefaults";
 
 const NON_CUSTOMIZABLE_CATEGORIES = ["camisas", "posters", "bundles"];
 
@@ -102,7 +104,7 @@ const normalizeInitialSizePrices = (product, sizes) => {
   return result;
 };
 
-const ProductForm = ({ product, categories, token, onSave, onCancel }) => {
+const ProductForm = ({ product, categories, collections, token, onSave, onCancel }) => {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
@@ -124,6 +126,20 @@ const ProductForm = ({ product, categories, token, onSave, onCancel }) => {
       id: product.category,
       label: product.category,
       has_collections: false,
+    });
+  }
+  const normalizedCols = normalizeCollections(collections);
+  const collectionOptions = normalizedCols.map((c) => ({
+    id: c.id,
+    label: c.visible === false ? `${c.label} (oculta na loja)` : c.label,
+  }));
+  if (
+    product?.subcategory &&
+    !collectionOptions.some((c) => c.id === product.subcategory)
+  ) {
+    collectionOptions.push({
+      id: product.subcategory,
+      label: product.subcategory,
     });
   }
   const isEditing = Boolean(product?.id);
@@ -605,7 +621,7 @@ const ProductForm = ({ product, categories, token, onSave, onCancel }) => {
               <option value="">
                 {hasSubcategory ? "Escolher colecção..." : "Não aplicável"}
               </option>
-              {COLLECTION_SUBCATEGORIES.map((sub) => (
+              {collectionOptions.map((sub) => (
                 <option key={sub.id} value={sub.id}>
                   {sub.label}
                 </option>
