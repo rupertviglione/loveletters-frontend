@@ -7,34 +7,14 @@ import SEO from "@/components/SEO";
 import { motion } from "framer-motion";
 import {
   normalizeCategories,
+  normalizeCollections,
   normalizePageContent,
 } from "@/utils/storeDefaults";
 
 const SHOP_STATE_KEY = "shop_browse_state";
 const SHOP_RESTORE_SCROLL_KEY = "shop_restore_scroll";
 
-const collectionFilters = [
-  { id: "o-poema-e-tu", pt: "O poema e tu", en: "O poema e tu" },
-  { id: "era-uma-vez", pt: "Era uma vez", en: "Era uma vez" },
-  {
-    id: "write-that-love-letter",
-    pt: "Write that love letter",
-    en: "Write that love letter",
-  },
-  { id: "dare-to", pt: "Dare to", en: "Dare to" },
-];
-
-const collectionImageIds = {
-  "o-poema-e-tu": "1S0mr3B1jhCGon9DJwp14yfRKFz6NVyFN",
-  "era-uma-vez": "10FF_vCtUYFF5UT25A1sF65nUL4YAS6Yu",
-  "write-that-love-letter": "1nK0rT5zo--1uF5VbzFZuQcqGy_lW_ecY",
-  "dare-to": "189Aphnrmx4AnoGA-SqcjIvd9PftbLfS5",
-};
-
-const getDriveImageUrl = (fileId) =>
-  `https://drive.google.com/thumbnail?id=${fileId}&sz=w1600`;
-
-const tshirtSubcategoryMatchers = {
+const legacySubcategoryMatchers = {
   "o-poema-e-tu": ["o poema e tu"],
   "era-uma-vez": ["era uma vez"],
   "write-that-love-letter": ["write that love letter"],
@@ -51,12 +31,22 @@ const readSavedShopState = () => {
 };
 
 const Shop = () => {
-  const { language, t } = useLanguage();
+  const { t } = useLanguage();
   const { config } = useSiteConfig();
 
   const visibleCategories = useMemo(
-    () => normalizeCategories(config?.categories).filter((c) => c.visible !== false),
+    () =>
+      normalizeCategories(config?.categories).filter(
+        (c) => c.visible !== false,
+      ),
     [config?.categories],
+  );
+  const visibleCollections = useMemo(
+    () =>
+      normalizeCollections(config?.collections).filter(
+        (c) => c.visible !== false,
+      ),
+    [config?.collections],
   );
   const content = useMemo(
     () => normalizePageContent(config?.page_content),
@@ -67,7 +57,10 @@ const Shop = () => {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState(() => {
-    if (saved.category && visibleCategories.some((c) => c.id === saved.category)) {
+    if (
+      saved.category &&
+      visibleCategories.some((c) => c.id === saved.category)
+    ) {
       return saved.category;
     }
     return visibleCategories[0]?.id || "tshirts";
@@ -87,13 +80,26 @@ const Shop = () => {
     }
   }, [visibleCategories, selectedCategory]);
 
+  // Se a colecção seleccionada for ocultada ou apagada no backoffice, limpa a selecção
+  useEffect(() => {
+    if (
+      selectedCollection &&
+      visibleCollections.length > 0 &&
+      !visibleCollections.some((c) => c.id === selectedCollection)
+    ) {
+      setSelectedCollection("");
+    }
+  }, [visibleCollections, selectedCollection]);
+
   const activeCategoryObj = useMemo(
     () =>
       visibleCategories.find((c) => c.id === selectedCategory) ||
       visibleCategories[0],
     [visibleCategories, selectedCategory],
   );
-  const hasCollections = Boolean(activeCategoryObj?.has_collections);
+  const hasCollections =
+    Boolean(activeCategoryObj?.has_collections) &&
+    visibleCollections.length > 0;
 
   useEffect(() => {
     const fetchProducts = async () => {
@@ -183,7 +189,7 @@ const Shop = () => {
 
           const searchableTitle =
             `${product.title_pt || ""} ${product.title_en || ""}`.toLowerCase();
-          const matchers = tshirtSubcategoryMatchers[selectedCollection] || [];
+          const matchers = legacySubcategoryMatchers[selectedCollection] || [];
           return matchers.some((matcher) => searchableTitle.includes(matcher));
         })
       : products;
@@ -197,7 +203,7 @@ const Shop = () => {
     >
       <SEO
         title="Loja"
-        description="Descobre a colecção Love Letters. T-shirts, camisas, tote bags, posters, complementos e conjuntos com poesia que se veste."
+        description="Descobre as colecções Love Letters. T-shirts, camisas, tote bags, posters, complementos e conjuntos com poesia que se veste."
         url="/shop"
       />
       <div className="border-b border-border py-6 md:py-12 px-4 md:px-8 lg:px-12">
@@ -235,22 +241,28 @@ const Shop = () => {
         <div className="border-b border-border py-3 md:py-4 px-4 md:px-8 lg:px-12 overflow-x-auto scrollbar-hide">
           {!selectedCollection ? (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-5">
-              {collectionFilters.map((subcategory) => (
+              {visibleCollections.map((subcategory) => (
                 <button
                   key={subcategory.id}
                   onClick={() => setSelectedCollection(subcategory.id)}
                   className="group text-left"
                   data-testid={`collection-image-${subcategory.id}`}
                 >
-                  <div className="aspect-[4/5] border border-border overflow-hidden mb-2">
-                    <img
-                      src={getDriveImageUrl(collectionImageIds[subcategory.id])}
-                      alt={language === "pt" ? subcategory.pt : subcategory.en}
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    />
+                  <div className="aspect-[4/5] border border-border overflow-hidden mb-2 bg-muted flex items-center justify-center">
+                    {subcategory.image ? (
+                      <img
+                        src={subcategory.image}
+                        alt={subcategory.label}
+                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                    ) : (
+                      <span className="font-courier text-xs uppercase tracking-widest text-muted-foreground px-3 text-center">
+                        {subcategory.label}
+                      </span>
+                    )}
                   </div>
                   <p className="font-bold text-xs md:text-sm tracking-wider">
-                    {language === "pt" ? subcategory.pt : subcategory.en}
+                    {subcategory.label}
                   </p>
                 </button>
               ))}
