@@ -12,16 +12,22 @@ import {
   Layers,
   FileText,
   RotateCcw,
+  Upload,
+  Image as ImageIcon,
+  FolderOpen,
 } from "lucide-react";
 import {
   adminGetSettings,
   adminUpdateSettings,
+  adminUploadImage,
   formatApiError,
 } from "@/services/api";
 import {
   DEFAULT_CATEGORIES,
+  DEFAULT_COLLECTIONS,
   DEFAULT_PAGE_CONTENT,
   normalizeCategories,
+  normalizeCollections,
   normalizePageContent,
   slugifyCategoryId,
 } from "@/utils/storeDefaults";
@@ -29,13 +35,20 @@ import {
 const ContentTab = ({ token }) => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingColIdx, setUploadingColIdx] = useState(null);
+
   const [categories, setCategories] = useState(() =>
     DEFAULT_CATEGORIES.map((c) => ({ ...c })),
+  );
+  const [collections, setCollections] = useState(() =>
+    DEFAULT_COLLECTIONS.map((c) => ({ ...c })),
   );
   const [pageContent, setPageContent] = useState(() => ({
     ...DEFAULT_PAGE_CONTENT,
   }));
+
   const [newCatLabel, setNewCatLabel] = useState("");
+  const [newColLabel, setNewColLabel] = useState("");
   const [activeSection, setActiveSection] = useState("categories");
 
   const loadContent = useCallback(async () => {
@@ -43,6 +56,7 @@ const ContentTab = ({ token }) => {
     try {
       const data = await adminGetSettings(token);
       setCategories(normalizeCategories(data?.categories));
+      setCollections(normalizeCollections(data?.collections));
       setPageContent(normalizePageContent(data?.page_content));
     } catch (err) {
       toast.error(formatApiError(err, "Erro ao carregar conteúdos."));
@@ -60,16 +74,19 @@ const ContentTab = ({ token }) => {
     setSaving(true);
     try {
       const cleanCategories = normalizeCategories(categories);
+      const cleanCollections = normalizeCollections(collections);
       const cleanPageContent = normalizePageContent(pageContent);
       const updated = await adminUpdateSettings(token, {
         categories: cleanCategories,
+        collections: cleanCollections,
         page_content: cleanPageContent,
       });
       if (updated) {
         setCategories(normalizeCategories(updated.categories));
+        setCollections(normalizeCollections(updated.collections));
         setPageContent(normalizePageContent(updated.page_content));
       }
-      toast.success("Categorias e páginas guardadas!");
+      toast.success("Categorias, colecções e páginas guardadas!");
     } catch (err) {
       toast.error(formatApiError(err, "Erro ao guardar alterações."));
     } finally {
@@ -77,6 +94,7 @@ const ContentTab = ({ token }) => {
     }
   };
 
+  // --- Categorias ---
   const addCategory = () => {
     const label = newCatLabel.trim();
     if (!label) return;
@@ -127,6 +145,72 @@ const ContentTab = ({ token }) => {
     setCategories((prev) => prev.filter((_, idx) => idx !== index));
   };
 
+  // --- Colecções ---
+  const addCollection = () => {
+    const label = newColLabel.trim();
+    if (!label) return;
+    const id = slugifyCategoryId(label);
+    if (!id || id === "all") {
+      toast.error("Escolhe outro nome para a colecção.");
+      return;
+    }
+    if (collections.some((c) => c.id === id)) {
+      toast.error("Já existe uma colecção com esse identificador.");
+      return;
+    }
+    setCollections((prev) => [
+      ...prev,
+      {
+        id,
+        label,
+        visible: true,
+        image: "",
+      },
+    ]);
+    setNewColLabel("");
+  };
+
+  const updateCollection = (index, field, value) => {
+    setCollections((prev) =>
+      prev.map((col, idx) => (idx === index ? { ...col, [field]: value } : col)),
+    );
+  };
+
+  const moveCollection = (index, direction) => {
+    setCollections((prev) => {
+      const target = index + direction;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  };
+
+  const removeCollection = (index) => {
+    if (collections.length <= 1) {
+      toast.error("Tem de existir pelo menos uma colecção.");
+      return;
+    }
+    setCollections((prev) => prev.filter((_, idx) => idx !== index));
+  };
+
+  const handleCollectionImageUpload = async (index, file) => {
+    if (!file) return;
+    setUploadingColIdx(index);
+    try {
+      const res = await adminUploadImage(token, file);
+      if (res?.url) {
+        updateCollection(index, "image", res.url);
+        toast.success("Fotografia da colecção carregada! Não te esqueças de Guardar.");
+      }
+    } catch (err) {
+      toast.error(formatApiError(err, "Erro ao carregar fotografia."));
+    } finally {
+      setUploadingColIdx(null);
+    }
+  };
+
+  // --- Páginas ---
   const updateField = (key, value) => {
     setPageContent((prev) => ({ ...prev, [key]: value }));
   };
@@ -144,18 +228,24 @@ const ContentTab = ({ token }) => {
     <form onSubmit={handleSave} className="space-y-6 max-w-4xl">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h2 className="text-xl font-syne font-bold">Páginas & Categorias</h2>
+          <h2 className="text-xl font-syne font-bold">
+            Páginas, Categorias & Colecções
+          </h2>
           <p className="text-xs text-gray-500">
-            Cria, ordena ou oculta categorias da loja e edita os textos das páginas sem mexer no código.
+            Cria, ordena ou oculta categorias e colecções (com foto) e edita os textos das páginas sem mexer no código.
           </p>
         </div>
 
         <button
           type="submit"
-          disabled={saving}
+          disabled={saving || uploadingColIdx !== null}
           className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-accent text-white text-sm font-semibold rounded-md hover:bg-red-700 transition-colors disabled:opacity-50"
         >
-          {saving ? <Loader size={16} className="animate-spin" /> : <Save size={16} />}
+          {saving ? (
+            <Loader size={16} className="animate-spin" />
+          ) : (
+            <Save size={16} />
+          )}
           {saving ? "A guardar..." : "Guardar alterações"}
         </button>
       </div>
@@ -163,10 +253,27 @@ const ContentTab = ({ token }) => {
       {/* Sub-navegação */}
       <div className="flex flex-wrap gap-2 border-b border-gray-200 pb-3">
         {[
-          { id: "categories", label: "Categorias da Loja", icon: <Layers size={14} /> },
+          {
+            id: "categories",
+            label: "Categorias da Loja",
+            icon: <Layers size={14} />,
+          },
+          {
+            id: "collections",
+            label: "Colecções",
+            icon: <FolderOpen size={14} />,
+          },
           { id: "home", label: "Página Inicial", icon: <FileText size={14} /> },
-          { id: "shop_contact", label: "Loja & Contacto", icon: <FileText size={14} /> },
-          { id: "shipping", label: "Envios & Devoluções", icon: <FileText size={14} /> },
+          {
+            id: "shop_contact",
+            label: "Loja & Contacto",
+            icon: <FileText size={14} />,
+          },
+          {
+            id: "shipping",
+            label: "Envios & Devoluções",
+            icon: <FileText size={14} />,
+          },
         ].map((item) => (
           <button
             key={item.id}
@@ -233,7 +340,9 @@ const ContentTab = ({ token }) => {
                     <input
                       type="text"
                       value={cat.label}
-                      onChange={(e) => updateCategory(idx, "label", e.target.value)}
+                      onChange={(e) =>
+                        updateCategory(idx, "label", e.target.value)
+                      }
                       className="px-2.5 py-1.5 text-sm font-semibold border border-gray-300 rounded-md w-full max-w-xs"
                     />
                     <span className="text-[11px] font-mono text-gray-400">
@@ -244,7 +353,9 @@ const ContentTab = ({ token }) => {
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => updateCategory(idx, "visible", !cat.visible)}
+                      onClick={() =>
+                        updateCategory(idx, "visible", !cat.visible)
+                      }
                       className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold border ${
                         cat.visible
                           ? "bg-emerald-50 text-emerald-700 border-emerald-200"
@@ -332,7 +443,171 @@ const ContentTab = ({ token }) => {
         </div>
       )}
 
-      {/* 2. PÁGINA INICIAL */}
+      {/* 2. COLECÇÕES */}
+      {activeSection === "collections" && (
+        <div className="space-y-4">
+          <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 space-y-3">
+            <p className="text-xs font-bold uppercase tracking-wider text-gray-600">
+              Nova colecção
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={newColLabel}
+                onChange={(e) => setNewColLabel(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    addCollection();
+                  }
+                }}
+                placeholder="Ex: Amor Próprio, Cartas de Verão..."
+                className="flex-1 px-3 py-2 text-sm bg-white border border-gray-300 rounded-md"
+              />
+              <button
+                type="button"
+                onClick={addCollection}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold bg-gray-900 text-white rounded-md hover:bg-gray-800"
+              >
+                <Plus size={15} /> Adicionar colecção
+              </button>
+            </div>
+            <p className="text-[11px] text-gray-500">
+              As colecções aparecem dentro das categorias que têm «Agrupar por colecções» activo (ex.: T-shirts e Tote Bags). Ocultar uma colecção esconde-a apenas da loja pública.
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            {collections.map((col, idx) => {
+              const isUploading = uploadingColIdx === idx;
+              return (
+                <div
+                  key={col.id}
+                  className={`border rounded-lg p-4 flex flex-col sm:flex-row gap-4 ${
+                    col.visible
+                      ? "bg-white border-gray-200"
+                      : "bg-gray-50 border-gray-200 opacity-80"
+                  }`}
+                >
+                  {/* Miniatura da capa */}
+                  <div className="w-24 h-32 rounded-md border border-gray-200 bg-gray-100 overflow-hidden shrink-0 flex items-center justify-center">
+                    {col.image ? (
+                      <img
+                        src={col.image}
+                        alt={col.label}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <ImageIcon size={24} className="text-gray-300" />
+                    )}
+                  </div>
+
+                  {/* Campos e acções */}
+                  <div className="flex-1 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 flex-1 min-w-[180px]">
+                        <input
+                          type="text"
+                          value={col.label}
+                          onChange={(e) =>
+                            updateCollection(idx, "label", e.target.value)
+                          }
+                          className="px-2.5 py-1.5 text-sm font-semibold border border-gray-300 rounded-md w-full max-w-xs"
+                        />
+                        <span className="text-[11px] font-mono text-gray-400">
+                          #{col.id}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateCollection(idx, "visible", !col.visible)
+                          }
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold border ${
+                            col.visible
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : "bg-gray-200 text-gray-700 border-gray-300"
+                          }`}
+                        >
+                          {col.visible ? <Eye size={13} /> : <EyeOff size={13} />}
+                          {col.visible ? "Visível" : "Oculta"}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => moveCollection(idx, -1)}
+                          disabled={idx === 0}
+                          className="p-1.5 border border-gray-200 rounded hover:bg-gray-100 disabled:opacity-30"
+                          title="Subir"
+                        >
+                          <ArrowUp size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => moveCollection(idx, 1)}
+                          disabled={idx === collections.length - 1}
+                          className="p-1.5 border border-gray-200 rounded hover:bg-gray-100 disabled:opacity-30"
+                          title="Descer"
+                        >
+                          <ArrowDown size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeCollection(idx)}
+                          className="p-1.5 text-red-600 hover:bg-red-50 rounded"
+                          title="Remover colecção"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <label className="block text-[11px] font-semibold text-gray-500">
+                        Fotografia de capa da colecção
+                      </label>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <label className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-gray-100 hover:bg-gray-200 border border-gray-300 rounded-md cursor-pointer shrink-0">
+                          {isUploading ? (
+                            <Loader size={14} className="animate-spin text-accent" />
+                          ) : (
+                            <Upload size={14} />
+                          )}
+                          {isUploading ? "A carregar..." : "Carregar foto"}
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp,image/gif"
+                            disabled={isUploading}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = "";
+                              handleCollectionImageUpload(idx, file);
+                            }}
+                            className="hidden"
+                          />
+                        </label>
+                        <input
+                          type="url"
+                          value={col.image || ""}
+                          onChange={(e) =>
+                            updateCollection(idx, "image", e.target.value)
+                          }
+                          placeholder="Ou cola aqui um URL de imagem (https://...)"
+                          className="flex-1 px-2.5 py-1.5 text-xs border border-gray-300 rounded-md font-mono"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* 3. PÁGINA INICIAL */}
       {activeSection === "home" && (
         <div className="bg-gray-50 border border-gray-200 rounded-lg p-5 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -343,7 +618,9 @@ const ContentTab = ({ token }) => {
               <input
                 type="text"
                 value={pageContent.home_hero_subtitle}
-                onChange={(e) => updateField("home_hero_subtitle", e.target.value)}
+                onChange={(e) =>
+                  updateField("home_hero_subtitle", e.target.value)
+                }
                 className="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-md"
               />
             </div>
@@ -406,7 +683,9 @@ const ContentTab = ({ token }) => {
               <input
                 type="text"
                 value={pageContent.home_we_care_title}
-                onChange={(e) => updateField("home_we_care_title", e.target.value)}
+                onChange={(e) =>
+                  updateField("home_we_care_title", e.target.value)
+                }
                 className="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-md"
               />
             </div>
@@ -417,7 +696,38 @@ const ContentTab = ({ token }) => {
               <textarea
                 rows={4}
                 value={pageContent.home_we_care_text}
-                onChange={(e) => updateField("home_we_care_text", e.target.value)}
+                onChange={(e) =>
+                  updateField("home_we_care_text", e.target.value)
+                }
+                className="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-md"
+              />
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-gray-200 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">
+                Frase editorial grande no fundo (opcional)
+              </label>
+              <input
+                type="text"
+                value={pageContent.home_editorial_phrase}
+                onChange={(e) =>
+                  updateField("home_editorial_phrase", e.target.value)
+                }
+                placeholder="Vazio = oculta (ex.: THIS IS A LOVE POEM.)"
+                className="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-md"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">
+                Texto da faixa vermelha deslizante
+              </label>
+              <input
+                type="text"
+                value={pageContent.marquee_cta}
+                onChange={(e) => updateField("marquee_cta", e.target.value)}
+                placeholder="VER COLECÇÕES"
                 className="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-md"
               />
             </div>
@@ -425,7 +735,7 @@ const ContentTab = ({ token }) => {
         </div>
       )}
 
-      {/* 3. LOJA & CONTACTO */}
+      {/* 4. LOJA & CONTACTO */}
       {activeSection === "shop_contact" && (
         <div className="bg-gray-50 border border-gray-200 rounded-lg p-5 space-y-5">
           <div className="space-y-3">
@@ -481,7 +791,9 @@ const ContentTab = ({ token }) => {
                 <input
                   type="text"
                   value={pageContent.contact_subtitle}
-                  onChange={(e) => updateField("contact_subtitle", e.target.value)}
+                  onChange={(e) =>
+                    updateField("contact_subtitle", e.target.value)
+                  }
                   className="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-md"
                 />
               </div>
@@ -490,7 +802,7 @@ const ContentTab = ({ token }) => {
         </div>
       )}
 
-      {/* 4. ENVIOS & DEVOLUÇÕES */}
+      {/* 5. ENVIOS & DEVOLUÇÕES */}
       {activeSection === "shipping" && (
         <div className="bg-gray-50 border border-gray-200 rounded-lg p-5 space-y-4">
           <p className="text-[11px] text-gray-500">
@@ -515,7 +827,9 @@ const ContentTab = ({ token }) => {
               <input
                 type="text"
                 value={pageContent.shipping_subtitle}
-                onChange={(e) => updateField("shipping_subtitle", e.target.value)}
+                onChange={(e) =>
+                  updateField("shipping_subtitle", e.target.value)
+                }
                 className="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-md"
               />
             </div>
@@ -523,7 +837,11 @@ const ContentTab = ({ token }) => {
 
           {[
             { key: "shipping_how_to_order", label: "Como adquirir", rows: 4 },
-            { key: "shipping_personalisation", label: "Personalização", rows: 4 },
+            {
+              key: "shipping_personalisation",
+              label: "Personalização",
+              rows: 4,
+            },
             { key: "shipping_delivery", label: "Envio", rows: 4 },
             { key: "shipping_exchanges", label: "Troca", rows: 3 },
             { key: "shipping_returns", label: "Devolução", rows: 4 },
@@ -548,20 +866,25 @@ const ContentTab = ({ token }) => {
           type="button"
           onClick={() => {
             setCategories(DEFAULT_CATEGORIES.map((c) => ({ ...c })));
+            setCollections(DEFAULT_COLLECTIONS.map((c) => ({ ...c })));
             setPageContent({ ...DEFAULT_PAGE_CONTENT });
             toast("Valores padrão carregados. Clica em Guardar para aplicar.");
           }}
           className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-800"
         >
-          <RotateCcw size={13} /> Repor textos e categorias originais
+          <RotateCcw size={13} /> Repor textos, categorias e colecções originais
         </button>
 
         <button
           type="submit"
-          disabled={saving}
+          disabled={saving || uploadingColIdx !== null}
           className="inline-flex items-center gap-2 px-6 py-2.5 bg-accent text-white text-sm font-semibold rounded-md hover:bg-red-700 transition-colors disabled:opacity-50"
         >
-          {saving ? <Loader size={16} className="animate-spin" /> : <Save size={16} />}
+          {saving ? (
+            <Loader size={16} className="animate-spin" />
+          ) : (
+            <Save size={16} />
+          )}
           {saving ? "A guardar..." : "Guardar alterações"}
         </button>
       </div>
