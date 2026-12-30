@@ -8,6 +8,8 @@ import { normalizePageContent } from "@/utils/storeDefaults";
 const Home = () => {
   const { config } = useSiteConfig();
   const content = normalizePageContent(config?.page_content);
+  const editorialPhrase = (content.home_editorial_phrase || "").trim();
+  const marqueeCta = (content.marquee_cta || "VER COLECÇÕES").trim();
 
   return (
     <div className="min-h-screen overflow-x-hidden" data-testid="home-page">
@@ -102,34 +104,35 @@ const Home = () => {
         </div>
       </section>
 
-      {/* We care + Editorial Section */}
-      <section className="py-20 md:py-28 px-4 md:px-8 lg:px-16 bg-secondary/20 border-t border-border">
-        <div className="max-w-[900px] mx-auto space-y-16">
-          {(content.home_we_care_title || content.home_we_care_text) && (
-            <div className="border border-border p-6 md:p-10 bg-background/80 space-y-4 text-left">
-              {content.home_we_care_title && (
-                <h2 className="font-courier font-bold text-xl md:text-2xl uppercase tracking-wider text-accent">
-                  {content.home_we_care_title}
-                </h2>
-              )}
-              {content.home_we_care_text && (
-                <p className="font-serif text-base md:text-lg leading-relaxed text-foreground/90 whitespace-pre-line">
-                  {content.home_we_care_text}
-                </p>
-              )}
-            </div>
-          )}
+      {/* We care + Optional Editorial Phrase */}
+      {(content.home_we_care_title ||
+        content.home_we_care_text ||
+        editorialPhrase) && (
+        <section className="py-20 md:py-28 px-4 md:px-8 lg:px-16 bg-secondary/20 border-t border-border">
+          <div className="max-w-[900px] mx-auto space-y-16">
+            {(content.home_we_care_title || content.home_we_care_text) && (
+              <div className="border border-border p-6 md:p-10 bg-background/80 space-y-4 text-left">
+                {content.home_we_care_title && (
+                  <h2 className="font-courier font-bold text-xl md:text-2xl uppercase tracking-wider text-accent">
+                    {content.home_we_care_title}
+                  </h2>
+                )}
+                {content.home_we_care_text && (
+                  <p className="font-serif text-base md:text-lg leading-relaxed text-foreground/90 whitespace-pre-line">
+                    {content.home_we_care_text}
+                  </p>
+                )}
+              </div>
+            )}
 
-          <h2 className="font-syne text-3xl md:text-5xl lg:text-6xl font-bold uppercase tracking-tight leading-tight text-center">
-            THIS IS A{" "}
-            <span className="text-accent">
-              LOVE
-              <br />
-              POEM.
-            </span>
-          </h2>
-        </div>
-      </section>
+            {editorialPhrase && (
+              <h2 className="font-syne text-3xl md:text-5xl lg:text-6xl font-bold uppercase tracking-tight leading-tight text-center">
+                {editorialPhrase}
+              </h2>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Banner */}
       <div className="mt-10 md:mt-16 mb-10 md:mb-16">
@@ -137,10 +140,10 @@ const Home = () => {
           <div className="bg-accent overflow-hidden py-3 md:py-4">
             <div className="banner-scroll flex items-center">
               <span className="inline-block whitespace-nowrap font-courier font-black text-base md:text-2xl tracking-widest text-white uppercase">
-                LOVE LETTERS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;VER COLECÇÃO&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;LOVE LETTERS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;VER COLECÇÃO&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                LOVE LETTERS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{marqueeCta}&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;LOVE LETTERS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{marqueeCta}&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
               </span>
               <span className="inline-block whitespace-nowrap font-courier font-black text-base md:text-2xl tracking-widest text-white uppercase">
-                LOVE LETTERS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;VER COLECÇÃO&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;LOVE LETTERS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;VER COLECÇÃO&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                LOVE LETTERS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{marqueeCta}&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;LOVE LETTERS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{marqueeCta}&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
               </span>
             </div>
           </div>
