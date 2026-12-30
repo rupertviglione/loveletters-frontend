@@ -28,11 +28,12 @@ import {
 } from "@/services/api";
 import {
   DEFAULT_CATEGORIES,
+  DEFAULT_COLLECTIONS,
   normalizeCategories,
+  normalizeCollections,
 } from "@/utils/storeDefaults";
 import ProductForm from "./ProductForm";
 import ConfirmDialog from "@/components/ConfirmDialog";
-import { COLLECTION_SUBCATEGORIES } from "./constants";
 
 const SCROLL_STORAGE_KEY = "admin_products_scroll_y";
 const FILTERS_STORAGE_KEY = "admin_products_filters";
@@ -62,10 +63,7 @@ const SHIRT_COLORS = ["white", "beige", "fuchsia"];
 
 
 
-const SUBCATEGORY_LABELS = COLLECTION_SUBCATEGORIES.reduce((acc, item) => {
-  acc[item.id] = item.label;
-  return acc;
-}, {});
+
 
 const readSavedFilters = () => {
   try {
@@ -101,6 +99,18 @@ const ProductsTab = ({ token }) => {
   const [products, setProducts] = useState([]);
   const [dynamicCategories, setDynamicCategories] = useState(() =>
     DEFAULT_CATEGORIES.map((c) => ({ ...c })),
+  );
+  const [dynamicCollections, setDynamicCollections] = useState(() =>
+    DEFAULT_COLLECTIONS.map((c) => ({ ...c })),
+  );
+
+  const subcategoryLabels = useMemo(
+    () =>
+      dynamicCollections.reduce((acc, item) => {
+        acc[item.id] = item.label;
+        return acc;
+      }, {}),
+    [dynamicCollections],
   );
 
   const categoryTabs = useMemo(
@@ -184,6 +194,7 @@ const ProductsTab = ({ token }) => {
       .then((data) => {
         if (mounted && data) {
           setDynamicCategories(normalizeCategories(data.categories));
+          setDynamicCollections(normalizeCollections(data.collections));
         }
       })
       .catch(() => {});
@@ -463,6 +474,7 @@ const ProductsTab = ({ token }) => {
           key={editId || (duplicateDraft ? "dup" : "new")}
           product={editingProduct}
           categories={dynamicCategories}
+          collections={dynamicCollections}
           token={token}
           onSave={async () => {
             closeForm();
@@ -595,7 +607,7 @@ const ProductsTab = ({ token }) => {
             className="px-3 py-2 text-sm border border-gray-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-accent"
           >
             <option value="all">Todas as colecções</option>
-            {COLLECTION_SUBCATEGORIES.map((sub) => (
+            {dynamicCollections.map((sub) => (
               <option key={sub.id} value={sub.id}>
                 {sub.label}
               </option>
@@ -903,7 +915,7 @@ const ProductsTab = ({ token }) => {
                       className="flex-1 px-2 py-1 text-xs bg-white border border-gray-300 rounded"
                     >
                       <option value="">Escolher...</option>
-                      {COLLECTION_SUBCATEGORIES.map((sub) => (
+                      {dynamicCollections.map((sub) => (
                         <option key={sub.id} value={sub.id}>
                           {sub.label}
                         </option>
@@ -1025,7 +1037,7 @@ const ProductsTab = ({ token }) => {
                   </span>
                   {product.subcategory && (
                     <span className="px-2 py-0.5 bg-amber-50 text-amber-900 border border-amber-200 rounded font-medium">
-                      {SUBCATEGORY_LABELS[product.subcategory] ||
+                      {subcategoryLabels[product.subcategory] ||
                         product.subcategory}
                     </span>
                   )}
